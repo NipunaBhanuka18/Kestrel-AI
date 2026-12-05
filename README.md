@@ -1,6 +1,6 @@
 <div align="center">
 
-# Kestrel
+# Kestrel-AI
 
 ### Deterministic, Zero-Hallucination PR Verification powered by Multi-Agent LangGraph & Sandboxed Execution
 
