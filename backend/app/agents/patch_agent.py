@@ -68,16 +68,16 @@ async def human_approval(state: KestrelGraphState) -> dict[str, Any]:
     decision = ApprovalDecision.model_validate(raw)
 
     selected = set(decision.patch_ids) if decision.patch_ids is not None else {p.id for p in state.patches}
-    client = github_mcp.get_github_client()
     updated: list[PatchProposal] = []
-    for p in state.patches:
-        if decision.approved and p.id in selected:
-            url = await client.post_patch_comment(state.pr, p)
-            updated.append(p.model_copy(update={"status": PatchStatus.POSTED}))
-            emit(state.run_id, AGENT, AgentEventType.NODE_PROGRESS, f"Posted patch {p.id}",
-                 {"patch_id": p.id, "url": url})
-        else:
-            updated.append(p.model_copy(update={"status": PatchStatus.REJECTED}))
+    async with github_mcp.get_github_client() as client:
+        for p in state.patches:
+            if decision.approved and p.id in selected:
+                url = await client.post_patch_comment(state.pr, p)
+                updated.append(p.model_copy(update={"status": PatchStatus.POSTED}))
+                emit(state.run_id, AGENT, AgentEventType.NODE_PROGRESS, f"Posted patch {p.id}",
+                     {"patch_id": p.id, "url": url})
+            else:
+                updated.append(p.model_copy(update={"status": PatchStatus.REJECTED}))
 
     emit(state.run_id, AGENT, AgentEventType.NODE_COMPLETED,
          "Patches posted to GitHub" if decision.approved else "Patches rejected by reviewer",

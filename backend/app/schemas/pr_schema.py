@@ -10,9 +10,24 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
+# Accepts http(s), optional www., trailing sub-pages (/files, /commits/<sha>), query strings and fragments.
+# Owner: GitHub login rules (alphanumeric + single hyphens, max 39). Repo: [A-Za-z0-9._-], max 100.
 _PR_URL_RE = re.compile(
-    r"^https://github\.com/(?P<owner>[A-Za-z0-9-]+)/(?P<repo>[A-Za-z0-9._-]+)/pull/(?P<number>\d+)/?$"
+    r"^https?://(?:www\.)?github\.com/"
+    r"(?P<owner>[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38})/"
+    r"(?P<repo>[A-Za-z0-9._-]{1,100})/pull/"
+    r"(?P<number>[1-9]\d{0,9})"
+    r"(?:/[A-Za-z0-9._/-]*)?(?:[?#].*)?$"
 )
+
+
+def parse_pr_url(url: str) -> tuple[str, str, int]:
+    """Parse a GitHub PR URL into ``(owner, repo, number)``. Raises ``ValueError`` if invalid."""
+    m = _PR_URL_RE.match(url.strip())
+    if m is None or m["repo"] in {".", ".."}:
+        raise ValueError("pr_url must look like https://github.com/<owner>/<repo>/pull/<number>")
+    repo = m["repo"].removesuffix(".git")
+    return m["owner"], repo, int(m["number"])
 
 
 def _new_id() -> str:
@@ -24,7 +39,9 @@ def _now() -> datetime:
 
 
 class StrictModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    # NOTE: no str_strip_whitespace — file contents and patches must be preserved byte-for-byte,
+    # otherwise line numbers used by the AST analyzer would shift.
+    model_config = ConfigDict(extra="forbid")
 
 
 # ---------------------------------------------------------------------------
@@ -33,16 +50,15 @@ class StrictModel(BaseModel):
 
 
 class PRInput(StrictModel):
-    """A request to analyze a GitHub pull request."""
+    """A request to analyze a GitHub pull request. ``pr_url`` is normalized to its canonical form."""
 
     pr_url: str = Field(..., examples=["https://github.com/acme/api/pull/42"])
 
     @field_validator("pr_url")
     @classmethod
     def _validate_pr_url(cls, v: str) -> str:
-        if not _PR_URL_RE.match(v):
-            raise ValueError("pr_url must look like https://github.com/<owner>/<repo>/pull/<number>")
-        return v.rstrip("/")
+        owner, repo, number = parse_pr_url(v)
+        return f"https://github.com/{owner}/{repo}/pull/{number}"
 
     def _match(self) -> re.Match[str]:
         m = _PR_URL_RE.match(self.pr_url)
@@ -64,34 +80,97 @@ class PRInput(StrictModel):
     def number(self) -> int:
         return int(self._match()["number"])
 
+    @property
+    def full_name(self) -> str:
+        return f"{self.owner}/{self.repo}"
+
 
 # ---------------------------------------------------------------------------
 # Context
 # ---------------------------------------------------------------------------
 
+Language = Literal["python", "javascript", "typescript", "other"]
+
+FileStatus = Literal["added", "modified", "removed", "renamed", "copied", "changed", "unchanged"]
+
+
+class LineRange(StrictModel):
+    """Inclusive 1-based line range in the HEAD version of a file."""
+
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+
 
 class ChangedFile(StrictModel):
     path: str
-    status: Literal["added", "modified", "removed", "renamed"] = "modified"
-    additions: int = 0
-    deletions: int = 0
+    previous_path: str | None = None
+    status: FileStatus = "modified"
+    language: Language = "other"
+    additions: int = Field(default=0, ge=0)
+    deletions: int = Field(default=0, ge=0)
     patch: str = ""
-    full_content: str | None = None
+    raw_url: str | None = None
+    changed_lines: list[LineRange] = Field(
+        default_factory=list, description="HEAD-side lines added or adjacent to deletions."
+    )
+    full_content: str | None = Field(default=None, description="File content at head_sha.")
+    base_content: str | None = Field(default=None, description="File content at base_sha (opt-in).")
+    content_skipped_reason: str | None = Field(
+        default=None, description="Why full_content is absent: binary, too_large, removed, limit, ..."
+    )
+
+
+SymbolKind = Literal["function", "method", "class"]
+
+
+class ModifiedSymbol(StrictModel):
+    """A function, method, or class whose body overlaps the PR's changed lines."""
+
+    file_path: str
+    name: str
+    qualified_name: str = Field(..., description="e.g. 'Cart.apply_discount'")
+    kind: SymbolKind
+    start_line: int = Field(ge=1)
+    end_line: int = Field(ge=1)
+    changed_lines: list[LineRange] = Field(default_factory=list)
+
+
+RelatedReason = Literal["test", "imported_module", "caller"]
+
+
+class RelatedFile(StrictModel):
+    """A file outside the diff that helps downstream agents understand the blast radius."""
+
+    path: str
+    reason: RelatedReason
+    language: Language = "other"
+    referenced_symbols: list[str] = Field(default_factory=list)
+    content: str
+    truncated: bool = False
 
 
 class DiffContext(StrictModel):
-    """Output of ContextAgent: PR metadata, diff and surrounding file context."""
+    """Output of ContextAgent: PR metadata, diff, modified symbols, and impact context."""
 
     owner: str
     repo: str
     number: int
     title: str
+    body: str | None = None
+    state: str = "open"
     author: str
     base_ref: str
+    base_sha: str
     head_ref: str
     head_sha: str
-    language: str = "python"
+    language: Language = "other"
     files: list[ChangedFile] = Field(default_factory=list)
+    modified_symbols: list[ModifiedSymbol] = Field(default_factory=list)
+    related_files: list[RelatedFile] = Field(default_factory=list)
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.owner}/{self.repo}"
 
 
 # ---------------------------------------------------------------------------

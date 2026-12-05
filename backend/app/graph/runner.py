@@ -58,6 +58,8 @@ async def _stream(run_id: str, graph_input: Any) -> AsyncIterator[AgentEvent]:
         return  # paused for HITL; patch_agent already emitted AWAITING_APPROVAL
 
     final = KestrelGraphState.model_validate((await graph.aget_state(config)).values)
+    if final.error:
+        return  # the failing node already emitted an `error` event; no completion summary
     if not final.verified_bugs:
         yield AgentEvent(run_id=run_id, agent="patch_agent", type=AgentEventType.NODE_SKIPPED,
                          message="No verified bugs — patch generation skipped")

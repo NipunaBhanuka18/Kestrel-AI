@@ -39,6 +39,7 @@ kestrel-ai/
 │   │   ├── tools/            # GitHub MCP client & Sandbox execution wrappers
 │   │   ├── schemas/          # Pydantic v2 models for PRs, Findings, and Verification Proofs
 │   │   └── core/             # Config, Langfuse setup, Supabase DB client
+│   ├── migrations/           # Postgres + pgvector SQL migrations (applied in order)
 │   ├── tests/                # Golden dataset evaluation scripts (DeepEval / Pytest)
 │   └── pyproject.toml
 └── frontend/
@@ -97,6 +98,8 @@ These rules are mandatory for every task in this repository.
 1. **No co-author attribution.** Never add `Co-Authored-By:` trailers (or any other AI attribution) to commit
    messages. Every commit is authored solely by the repository owner, `NipunaBhanuka18`, using the local git
    identity. Do not pass `--author` or change `user.name` / `user.email`.
+   **Never include AI attribution footers (such as "Generated with Claude Code") in PR titles or PR descriptions
+   either**, and none in PR comments or review text.
 2. **Never push directly to `main`.** `main` changes only through pull requests merged by the owner. Never commit
    on `main`, push to `main`, force-push `main`, or merge into `main` locally.
 3. **One feature branch per unit of work.** For every new feature, fix, roadmap phase, or docs change, start from
@@ -114,7 +117,8 @@ These rules are mandatory for every task in this repository.
    `main` with `gh pr create --base main`. The PR body must contain:
    - a **Summary** of what changed and why,
    - a **Checklist** of the changes and verification steps (tests/typecheck/build results),
-   - links to any `docs/ROADMAP.md` tasks it completes.
+   - links to any `docs/ROADMAP.md` tasks it completes,
+   - and **no** AI attribution footer (see rule 1).
 
    Then **stop**: report the PR URL and let the owner review and merge it on GitHub. Never merge, approve, or
    enable auto-merge on a PR yourself.

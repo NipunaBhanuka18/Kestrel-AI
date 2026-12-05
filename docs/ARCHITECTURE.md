@@ -4,8 +4,10 @@
 > [README](../README.md); for delivery milestones see the [Roadmap](./ROADMAP.md).
 
 **Reading this document:** every section separates **Implemented** (in the codebase today) from **Target**
-(the design to build toward). The scaffold (Phase 0) runs the full graph end to end with simulated agents
-and a simulated sandbox; real LLM, GitHub, and E2B integrations land in Phases 1–3.
+(the design to build toward). **Phase 1 is implemented:** `ContextAgent` ingests real pull requests from
+GitHub, resolves modified symbols with static analysis, gathers related files, and caches the result. The
+breaker, verifier, and patch agents still run simulated logic; real LLM and E2B integrations land in
+Phases 2–3.
 
 ## Contents
 
@@ -71,8 +73,11 @@ flowchart LR
 | Runner | [`backend/app/graph/runner.py`](../backend/app/graph/runner.py) | Drives the compiled graph and flattens its output into one ordered `AgentEvent` stream. Detects interrupts and emits terminal events. |
 | Workflow | [`backend/app/graph/workflow.py`](../backend/app/graph/workflow.py) | Declares nodes, edges, conditional routing, and the checkpointer. |
 | State | [`backend/app/graph/state.py`](../backend/app/graph/state.py) | `KestrelGraphState`: the single typed state object shared by all nodes. |
-| Schemas | [`backend/app/schemas/pr_schema.py`](../backend/app/schemas/pr_schema.py) | Every model that crosses an agent, tool, or network boundary. |
-| Tools | [`backend/app/tools/`](../backend/app/tools/) | `GitHubClient` and `SandboxRunner` protocols with stub implementations. |
+| Schemas | [`backend/app/schemas/`](../backend/app/schemas/) | `pr_schema.py`: every model that crosses an agent or network boundary. `github.py`: typed GitHub tool results. |
+| GitHub ingestion | [`backend/app/tools/github_mcp.py`](../backend/app/tools/github_mcp.py) | MCP-shaped tools over the GitHub REST API: PR metadata, changed files, file contents, repo tree. Domain errors, retries, rate-limit handling. |
+| Impact analyzer | [`backend/app/tools/ast_analyzer.py`](../backend/app/tools/ast_analyzer.py) | Diff hunks → changed lines → modified symbols (Python `ast`, JS/TS structural scan) → related tests, imports, and callers. |
+| Diff cache | [`backend/app/core/cache.py`](../backend/app/core/cache.py) | Two-tier cache (in-memory TTL + Supabase) for `DiffContext`, keyed by head SHA. |
+| Sandbox | [`backend/app/tools/sandbox_runner.py`](../backend/app/tools/sandbox_runner.py) | `SandboxRunner` protocol with a simulated implementation (real E2B in Phase 2). |
 | Frontend hook | [`frontend/src/lib/useAgentStream.ts`](../frontend/src/lib/useAgentStream.ts) | Reducer that folds `AgentEvent`s into UI state (stages, findings, patches). |
 
 ## 3. State machine & node contracts
@@ -82,7 +87,8 @@ flowchart LR
 ```mermaid
 stateDiagram-v2
     [*] --> context_agent
-    context_agent --> breaker_agent
+    context_agent --> breaker_agent: PR ingested
+    context_agent --> [*]: GitHub error (not found, private, rate limited)
     breaker_agent --> verifier_agent
     verifier_agent --> patch_agent: verified_bugs not empty
     verifier_agent --> [*]: no verified bugs (patch skipped)
@@ -96,9 +102,16 @@ stateDiagram-v2
     end note
 ```
 
-Routing is implemented by `route_after_verification` in
-[`workflow.py`](../backend/app/graph/workflow.py): if `state.verified_bugs` is empty the graph ends and the
-runner emits a `node_skipped` event for `patch_agent`.
+Routing is implemented in [`workflow.py`](../backend/app/graph/workflow.py):
+
+- `route_after_context`: if `state.error` is set (the PR could not be ingested), the graph ends. The
+  context agent has already streamed an `error` event, so the runner emits no completion summary.
+- `route_after_verification`: if `state.verified_bugs` is empty the graph ends and the runner emits a
+  `node_skipped` event for `patch_agent`.
+
+The checkpointer's serializer is constructed with an explicit allow-list of Kestrel's Pydantic models and
+enums (`checkpoint_allowed_types`), so pause/resume keeps working under LangGraph's strict msgpack mode,
+which future LangGraph releases make the default.
 
 **Target topology additions** (Phases 2–3):
 
@@ -122,6 +135,7 @@ own. LangGraph merges them into the checkpointed state.
 | `verified_bugs` | `list[BugFinding]` | verifier | router, patch |
 | `patches` | `list[PatchProposal]` | patch, human_approval | human_approval |
 | `approved` | `bool \| None` | human_approval | runner (summary) |
+| `error` | `str \| None` | context | router, runner (suppresses completion summary) |
 
 ### 3.3 Node contracts
 
@@ -129,10 +143,36 @@ own. LangGraph merges them into the checkpointed state.
 
 | | |
 | --- | --- |
-| **Input** | `pr: PRInput`, a validated `https://github.com/<owner>/<repo>/pull/<n>` URL with computed `owner`, `repo`, `number`. |
-| **Output** | `diff_context: DiffContext` with title, author, base/head refs, `head_sha`, language, and `files: list[ChangedFile]` (path, status, +/- counts, unified patch, optional full content). |
-| **Implemented** | Calls `GitHubClient.fetch_diff_context`, currently a deterministic stub. |
-| **Target** | Fetch PR metadata and files through the GitHub MCP server (REST fallback). Resolve **impact context**: for each changed symbol, collect its definition, direct callers, and imported types via AST analysis, ranked and truncated to a token budget. Cache embeddings of hunks in pgvector keyed by `(repo, blob_sha)` so re-runs on new commits only re-embed what changed. Pin all downstream work to `head_sha`. |
+| **Input** | `pr: PRInput`. Any GitHub PR URL form (`http(s)`, `www.`, `/files`, `/commits/<sha>`, query, fragment) is accepted and normalized to `https://github.com/<owner>/<repo>/pull/<n>`. |
+| **Output** | `diff_context: DiffContext`: metadata (title, body, state, author, base/head refs and SHAs), dominant `language`, `files: list[ChangedFile]`, `modified_symbols: list[ModifiedSymbol]`, `related_files: list[RelatedFile]`. On GitHub failure: `error: str` instead. |
+| **Implemented** | Pipeline below. Emits a progress event per stage (metadata, files, symbols, related files, cache hits). |
+| **Target** | Live MCP server transport behind the same tool interface; tree-sitter for JS/TS; referenced-type resolution; pgvector embeddings for semantic (near-duplicate) cache hits. |
+
+**Ingestion pipeline (implemented):**
+
+```mermaid
+flowchart LR
+    A["get_pull_request<br/>(metadata, head_sha)"] --> B{"Diff cache<br/>(repo, PR, head_sha)"}
+    B -- hit --> Z["DiffContext"]
+    B -- miss --> C["get_pull_request_files<br/>(paginated)"]
+    C --> D["get_file_contents @ head_sha<br/>(code first, ≤ 25 files)"]
+    D --> E["parse hunks →<br/>changed lines"]
+    E --> F["resolve modified symbols<br/>(Python ast / JS-TS scan)"]
+    F --> G["get_repository_tree →<br/>rank related files"]
+    G --> H["fetch ≤ 5 related files<br/>(char budget)"]
+    H --> I["cache store"] --> Z
+```
+
+| Stage | Behavior |
+| --- | --- |
+| **Tools** ([`github_mcp.py`](../backend/app/tools/github_mcp.py)) | Named after the official GitHub MCP server tools (`get_pull_request`, `get_pull_request_files`, `get_file_contents`, `get_repository_tree`), returning typed models from [`schemas/github.py`](../backend/app/schemas/github.py). Executed directly against GitHub REST v3 with `httpx.AsyncClient`, so no MCP server is required. |
+| **Auth** | `GITHUB_TOKEN` is sent as a Bearer token when set (5,000 req/h). Without it, public repos work under the unauthenticated limit (60 req/h). A typical PR costs roughly 10–20 requests. |
+| **Errors** | `GitHubNotFoundError` (404, with a private-repo hint), `GitHubAuthError` (401 bad token, 403 forbidden), `GitHubRateLimitError` (429, or 403 with `x-ratelimit-remaining: 0` / secondary-limit message), `GitHubUnavailableError` (network). 5xx and network errors retry with exponential backoff; a `Retry-After` of ≤ 5 s is waited out inline. |
+| **Contents** | Fetched at `head_sha` (and optionally `base_sha`) for up to `GITHUB_MAX_CONTENT_FILES` non-removed files, code files and larger changes first. Base64 is decoded defensively. Known binary extensions are skipped without a request; files over 250 KB, containing NUL bytes, or not valid UTF-8 are skipped with a recorded `content_skipped_reason`. |
+| **Changed lines** | Unified-diff hunks (`@@ -a,b +c,d @@`) are parsed to HEAD-side line numbers: added lines, plus one anchor line per run of deletions (the line above, so a deletion at the end of a body is attributed to that body). |
+| **Modified symbols** | Each changed line maps to the **innermost** enclosing function, method, or class. Python uses the stdlib `ast` (decorator-inclusive spans, nested and conditional definitions). JS/TS masks strings, template literals, and comments, then matches declarations (`function`, `class`, arrow/function-expression constants, class methods) and their brace-balanced bodies. |
+| **Related files** | From the recursive tree at `head_sha`: **tests** of changed modules (`test_x.py`, `x_test.py`, `x.test.ts`, `x.spec.tsx`, including `_x.py` → `test_x.py`), **imported modules** (resolved Python absolute/relative imports and JS/TS relative and `@/` imports), and **callers** (same-language neighbors that are only kept if their content references a modified symbol or imports the module). Vendored/build dirs, non-code, and oversized files are excluded. At most `CONTEXT_MAX_RELATED_FILES` (5) are kept, within `CONTEXT_RELATED_CHAR_BUDGET` characters. |
+| **Cache** | See [§8](#8-persistence). Metadata is always fetched first (one request) to learn `head_sha`; on a hit, nothing else is fetched. |
 
 #### BreakerAgent: [`agents/breaker_agent.py`](../backend/app/agents/breaker_agent.py)
 
@@ -170,7 +210,10 @@ own. LangGraph merges them into the checkpointed state.
 
 Invariants enforced by the type system rather than by convention:
 
-- `PRInput.pr_url` must match the GitHub PR URL pattern (HTTP 422 otherwise).
+- `PRInput.pr_url` must match the GitHub PR URL pattern (HTTP 422 otherwise) and is normalized to its
+  canonical form. The frontend validator mirrors the same pattern.
+- String fields are never whitespace-stripped by the base model: file contents and patches are preserved
+  byte-for-byte so analyzer line numbers stay exact.
 - `BugFinding.proof.passed` **must be `False`**. Constructing a finding from a passing test raises a
   validation error ([`pr_schema.py`](../backend/app/schemas/pr_schema.py), covered by
   `test_bug_finding_rejects_passing_proof`).
@@ -326,7 +369,7 @@ Every user-visible state change is an `AgentEvent`:
 | `patch_proposed` | Patch drafted | Diff attached to its proof card |
 | `awaiting_approval` | Graph interrupted for HITL | Approve / Reject controls enabled |
 | `pipeline_completed` | Run finished (or resumed run finished) | Final summary |
-| `error` | Unhandled exception in the graph | Running stage marked failed, error banner |
+| `error` | A node stopped the run (e.g. `context_agent` on a GitHub failure, with `data.error_type`), or an unhandled exception | Running stage marked failed, error banner |
 
 ### 6.2 Transport
 
@@ -418,18 +461,35 @@ Kestrel's core claim is quantitative, so it is measured continuously against a *
 | Data | Store | Status |
 | --- | --- | --- |
 | Graph checkpoints (pause/resume, crash recovery) | LangGraph checkpointer | **Implemented:** `InMemorySaver`. **Target:** `AsyncPostgresSaver` on Supabase, so paused runs survive restarts and horizontal scaling. |
-| Run audit log (events, proofs, decisions) | Postgres tables keyed by `run_id` | Target (Phase 3) |
-| Semantic diff cache | pgvector embeddings keyed by `(repo, blob_sha)` | Target (Phase 1) |
+| Diff cache | `pr_diff_cache`, keyed by `(repo_full_name, pr_number, head_sha)` | **Implemented:** two tiers in [`core/cache.py`](../backend/app/core/cache.py): L1 in-process TTL + LRU (always on), L2 Supabase when configured. |
+| Semantic diff cache | `pr_diff_cache.embedding vector(1536)` + HNSW index | **Schema implemented;** embedding generation and similarity lookup are Target. |
+| Run audit log (events, proofs, decisions) | `audit_runs` keyed by `run_id` | **Schema implemented;** writes are Target (Phase 3). |
 | Golden dataset & eval results | Repo fixtures + Langfuse datasets | Target (Phase 4) |
 
+**Schema:** [`backend/migrations/001_init_kestrel.sql`](../backend/migrations/001_init_kestrel.sql)
+(idempotent) enables `pgvector` and creates `pr_diff_cache` and `audit_runs` with format checks on SHAs,
+`updated_at` triggers, and **row-level security enabled with no policies**: Supabase exposes public tables
+over PostgREST, so only the backend's service role can read or write them.
+
+**Cache semantics:** the key includes the head commit SHA, so a cached `DiffContext` can never be stale:
+a new push produces a new key. The TTL (`DIFF_CACHE_TTL_SECONDS`) only bounds storage. L2 hits warm L1.
+Any Supabase error is logged and the call degrades to L1; the cache never fails a run. L1 stores JSON, so
+callers never share mutable objects.
+
 Local development uses the `pgvector/pgvector:pg16` container from
-[`docker-compose.yml`](../docker-compose.yml); production uses Supabase.
+[`docker-compose.yml`](../docker-compose.yml), which applies the migrations on first start. It has no
+PostgREST layer, so the backend's L2 cache is active only against Supabase; locally the L1 cache is used.
 
 ## 9. Failure modes & error handling
 
 | Failure | Behavior |
 | --- | --- |
 | Invalid PR URL | `422` before any work starts. |
+| PR not found / private repo without access | `context_agent` streams an `error` event (`GitHubNotFoundError` / `GitHubAuthError`) with a hint about `GITHUB_TOKEN`; the run ends cleanly and the server keeps serving. |
+| GitHub rate limit | Short `Retry-After` (≤ 5 s) waited out once; otherwise an `error` event with the reset time and, if unauthenticated, a hint to set `GITHUB_TOKEN`. |
+| GitHub 5xx / network failure | Retried with exponential backoff (`GITHUB_MAX_RETRIES`), then an `error` event. |
+| Binary, oversized, or undecodable file | Skipped with `content_skipped_reason`; analysis continues on the remaining files. |
+| Supabase cache unavailable | Logged; falls back to the in-memory tier. |
 | Unhandled exception in a node | Runner catches it, emits an `error` event, closes the stream; the UI marks the running stage failed. |
 | Approval for an unknown or already-resolved run | `404` (checked via the checkpointer's `next` nodes). |
 | Client disconnects mid-run | Stream generator is cancelled. **Target:** runs execute as background tasks decoupled from the HTTP connection, with SSE reconnection via `Last-Event-ID`. |

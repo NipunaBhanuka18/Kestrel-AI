@@ -27,6 +27,8 @@ export interface AgentStreamState {
   patches: PatchProposal[];
   discarded: number;
   error: string | null;
+  /** `connection`: the backend could not be reached. `pipeline`: a node reported a failure (e.g. PR not found). */
+  errorKind: "connection" | "pipeline" | null;
 }
 
 type Action =
@@ -53,6 +55,7 @@ const initialState: AgentStreamState = {
   patches: [],
   discarded: 0,
   error: null,
+  errorKind: null,
 };
 
 function setStage(state: AgentStreamState, key: StageKey, patch: Partial<StageState>): AgentStreamState {
@@ -104,14 +107,18 @@ function applyEvent(prev: AgentStreamState, e: AgentEvent): AgentStreamState {
       }
       break;
     case "error":
-      s = failRun(s, e.message);
+      s = failRun(s, e.message, "pipeline");
       break;
   }
   return s;
 }
 
-function failRun(prev: AgentStreamState, error: string): AgentStreamState {
-  let s: AgentStreamState = { ...prev, status: "error", error };
+function failRun(
+  prev: AgentStreamState,
+  error: string,
+  errorKind: NonNullable<AgentStreamState["errorKind"]>,
+): AgentStreamState {
+  let s: AgentStreamState = { ...prev, status: "error", error, errorKind };
   for (const key of STAGE_ORDER) {
     if (s.stages[key].status === "running") s = setStage(s, key, { status: "failed", message: error });
   }
@@ -137,7 +144,7 @@ function reducer(state: AgentStreamState, action: Action): AgentStreamState {
       };
     }
     case "fail":
-      return failRun(state, action.error);
+      return failRun(state, action.error, "connection");
     case "reset":
       return { ...initialState, stages: initialStages() };
   }

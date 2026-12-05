@@ -29,6 +29,7 @@
   /* Kestrel semantic colors */
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
+  --color-indigo: var(--indigo);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-info: var(--info);
@@ -39,29 +40,84 @@
   --radius-2xl: calc(var(--radius) * 1.8);
 }
 
+/* Motion tokens -> `animate-*` utilities. Every animation only touches transform / opacity (GPU). */
+@theme {
+  --animate-packet: packetFlow 1.5s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+  --animate-packet-burst: packetFlow 0.9s cubic-bezier(0.3, 0, 0.2, 1) 1 both;
+  --animate-pulse-ring: pulseRing 1.8s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  --animate-float-slow: floatSlow 26s ease-in-out infinite;
+  --animate-float-slower: floatSlow 38s ease-in-out infinite reverse;
+  --animate-badge-pop: badgePop 0.42s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  --animate-caret: caretBlink 1.05s steps(1) infinite;
+}
+
 /*
- * Dark-first developer theme (Linear / Vercel inspired).
- * Near-black canvas, hairline borders, a single warm "kestrel amber" accent.
- * The same palette is applied to :root and .dark so the app is always dark.
+ * Light is the default (crisp off-white canvas, hairline borders, high-contrast slate text).
+ * `.dark` on <html> switches to the deep #0B0B0E palette. Accents: Kestrel amber + indigo.
  */
-:root,
-.dark {
+:root {
+  color-scheme: light;
   --radius: 0.5rem;
 
-  --background: oklch(0.13 0.004 270);
+  --background: oklch(0.985 0.002 265); /* ≈ #FAFAFA */
+  --foreground: oklch(0.2 0.018 265);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.018 265);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.018 265);
+
+  --primary: oklch(0.2 0.018 265);
+  --primary-foreground: oklch(0.985 0.002 265);
+  --secondary: oklch(0.955 0.004 265);
+  --secondary-foreground: oklch(0.25 0.018 265);
+  --muted: oklch(0.955 0.004 265);
+  --muted-foreground: oklch(0.48 0.018 265);
+  --accent: oklch(0.95 0.006 265);
+  --accent-foreground: oklch(0.2 0.018 265);
+
+  --destructive: oklch(0.56 0.21 27);
+  --border: oklch(0.2 0.02 265 / 10%);
+  --input: oklch(0.2 0.02 265 / 14%);
+  --ring: oklch(0.68 0.16 60 / 55%);
+
+  --brand: oklch(0.72 0.165 62);
+  --brand-foreground: oklch(0.2 0.04 55);
+  --indigo: oklch(0.52 0.2 275);
+  --success: oklch(0.55 0.14 155);
+  --warning: oklch(0.63 0.15 65);
+  --info: oklch(0.52 0.15 255);
+
+  /* Ambient background */
+  --orb-amber: oklch(0.85 0.13 70 / 0.55);
+  --orb-violet: oklch(0.78 0.12 290 / 0.45);
+  --orb-cyan: oklch(0.86 0.09 210 / 0.5);
+  --grid-line: oklch(0.2 0.02 265 / 7%);
+  --shape-stroke: oklch(0.52 0.2 275 / 22%);
+
+  /* Pipeline canvas */
+  --rail: oklch(0.2 0.02 265 / 10%);
+  --packet-core: oklch(0.72 0.165 62);
+  --packet-glow: oklch(0.72 0.165 62 / 45%);
+  --node-glow: oklch(0.72 0.165 62 / 28%);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: oklch(0.145 0.005 285); /* ≈ #0B0B0E */
   --foreground: oklch(0.96 0.003 270);
-  --card: oklch(0.165 0.005 270);
+  --card: oklch(0.18 0.006 280);
   --card-foreground: oklch(0.96 0.003 270);
-  --popover: oklch(0.165 0.005 270);
+  --popover: oklch(0.18 0.006 280);
   --popover-foreground: oklch(0.96 0.003 270);
 
   --primary: oklch(0.96 0.003 270);
   --primary-foreground: oklch(0.16 0.005 270);
-  --secondary: oklch(0.21 0.006 270);
+  --secondary: oklch(0.22 0.007 275);
   --secondary-foreground: oklch(0.92 0.003 270);
-  --muted: oklch(0.2 0.006 270);
-  --muted-foreground: oklch(0.64 0.01 270);
-  --accent: oklch(0.22 0.007 270);
+  --muted: oklch(0.21 0.007 275);
+  --muted-foreground: oklch(0.66 0.012 270);
+  --accent: oklch(0.23 0.008 275);
   --accent-foreground: oklch(0.96 0.003 270);
 
   --destructive: oklch(0.68 0.19 24);
@@ -71,9 +127,21 @@
 
   --brand: oklch(0.8 0.15 72);
   --brand-foreground: oklch(0.18 0.03 72);
+  --indigo: oklch(0.7 0.15 280);
   --success: oklch(0.76 0.15 155);
   --warning: oklch(0.82 0.14 85);
   --info: oklch(0.72 0.12 250);
+
+  --orb-amber: oklch(0.7 0.15 65 / 0.22);
+  --orb-violet: oklch(0.55 0.2 290 / 0.26);
+  --orb-cyan: oklch(0.65 0.12 215 / 0.18);
+  --grid-line: oklch(1 0 0 / 5%);
+  --shape-stroke: oklch(0.7 0.15 280 / 22%);
+
+  --rail: oklch(1 0 0 / 9%);
+  --packet-core: oklch(0.86 0.14 75);
+  --packet-glow: oklch(0.8 0.15 72 / 55%);
+  --node-glow: oklch(0.8 0.15 72 / 22%);
 }
 
 @layer base {
@@ -82,11 +150,11 @@
   }
   html {
     @apply font-sans;
-    color-scheme: dark;
   }
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "ss01", "cv11";
+    transition: background-color 0.3s ease, color 0.3s ease;
   }
   ::selection {
     background: oklch(0.8 0.15 72 / 30%);
@@ -94,15 +162,93 @@
 }
 
 @layer utilities {
-  /* Subtle dotted grid used behind the hero */
-  .bg-grid {
-    background-image: radial-gradient(oklch(1 0 0 / 7%) 1px, transparent 1px);
-    background-size: 22px 22px;
-  }
   .text-gradient {
-    background: linear-gradient(180deg, oklch(0.98 0 0) 0%, oklch(0.7 0.01 270) 100%);
+    background: linear-gradient(
+      180deg,
+      var(--foreground) 0%,
+      color-mix(in oklch, var(--foreground) 62%, var(--muted-foreground)) 100%
+    );
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Keyframes (transform / opacity only)
+ * ------------------------------------------------------------------------- */
+
+/* Travels a packet lane across its rail. --px / --py select the axis (1 = along that axis). */
+@keyframes packetFlow {
+  0% {
+    transform: translate3d(calc(var(--px, 1) * -100%), calc(var(--py, 0) * -100%), 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+}
+
+/* Radar ring that expands out of an active node. */
+@keyframes pulseRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(1.08);
+    opacity: 0;
+  }
+}
+
+/* Slow drift for ambient shapes. */
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  33% {
+    transform: translate3d(3vw, -2.5vh, 0) rotate(6deg) scale(1.04);
+  }
+  66% {
+    transform: translate3d(-2vw, 2vh, 0) rotate(-4deg) scale(0.97);
+  }
+}
+
+@keyframes badgePop {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes caretBlink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
