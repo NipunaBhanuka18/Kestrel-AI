@@ -150,6 +150,17 @@ async def verifier_agent(state: KestrelGraphState) -> dict[str, Any]:
                          f"Setup {'ok' if ok else f'failed (exit {res.exit_code})'}: {res.command[:120]}",
                          {"command": res.command, "exit_code": res.exit_code, "duration_ms": res.duration_ms})
 
+                # Dependencies are installed; cut the network before any PR code executes (fail closed).
+                if s.sandbox_network_isolation:
+                    await sbx.isolate_network()
+                    emit(run, AGENT, AgentEventType.NODE_PROGRESS,
+                         "Network locked for test execution: egress and DNS blocked, privilege escalation disabled "
+                         "(verified by probe)", {"network_isolated": True})
+                else:
+                    emit(run, AGENT, AgentEventType.NODE_PROGRESS,
+                         "WARNING: network isolation disabled (SANDBOX_NETWORK_ISOLATION=false); tests run with "
+                         "internet access", {"network_isolated": False})
+
                 base_prepared = False
                 for i, test in enumerate(tests, 1):
                     emit(run, AGENT, AgentEventType.NODE_PROGRESS,

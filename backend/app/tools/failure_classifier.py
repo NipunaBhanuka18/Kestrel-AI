@@ -31,6 +31,15 @@ _HARNESS_EXCEPTIONS = frozenset(
 )
 # Oracle failures.
 _ASSERTION_EXCEPTIONS = frozenset({"AssertionError", "Failed", "ERR_ASSERTION"})
+# Tests run with networking disabled; these mean "the code tried to reach the network", not "the code is wrong".
+_NETWORK_EXCEPTIONS = frozenset(
+    {"gaierror", "ConnectionError", "ConnectionRefusedError", "NewConnectionError", "MaxRetryError", "ConnectError",
+     "ConnectTimeout", "URLError", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "ECONNREFUSED"}
+)
+_NETWORK_MESSAGES = (
+    "Network is unreachable", "Temporary failure in name resolution", "Name or service not known",
+    "nodename nor servname", "getaddrinfo", "fetch failed", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH",
+)
 
 _PY_TRACEBACK = "Traceback (most recent call last):"
 _PY_FRAME_RE = re.compile(r'^\s*File "(?P<file>.+?)", line (?P<line>\d+), in (?P<func>.+)$')
@@ -111,6 +120,9 @@ def _verdict(
 
     if short in _HARNESS_EXCEPTIONS:
         return make("harness_error", f"{exc_type}: the test or environment is broken")
+
+    if short in _NETWORK_EXCEPTIONS or any(m in (message or "") for m in _NETWORK_MESSAGES):
+        return make("harness_error", f"{exc_type}: network access is blocked in the sandbox (environmental, not a bug)")
 
     if short in _ASSERTION_EXCEPTIONS:
         where = innermost_repo or (test_frames[-1] if test_frames else None)

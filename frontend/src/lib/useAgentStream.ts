@@ -36,6 +36,7 @@ type Action =
   | { kind: "event"; event: AgentEvent }
   | { kind: "decide"; approved: boolean; patchIds: string[] | null }
   | { kind: "fail"; error: string }
+  | { kind: "ended" }
   | { kind: "reset" };
 
 const initialStages = (): Record<StageKey, StageState> =>
@@ -119,6 +120,12 @@ function failRun(
   errorKind: NonNullable<AgentStreamState["errorKind"]>,
 ): AgentStreamState {
   let s: AgentStreamState = { ...prev, status: "error", error, errorKind };
+  if (errorKind === "connection") {
+    // Approve/reject statuses are optimistic until the server confirms; we can no longer know the outcome.
+    s.patches = s.patches.map((p) =>
+      p.status === "approved" || p.status === "rejected" ? { ...p, status: "pending_approval" } : p,
+    );
+  }
   for (const key of STAGE_ORDER) {
     if (s.stages[key].status === "running") s = setStage(s, key, { status: "failed", message: error });
   }
@@ -145,6 +152,11 @@ function reducer(state: AgentStreamState, action: Action): AgentStreamState {
     }
     case "fail":
       return failRun(state, action.error, "connection");
+    case "ended":
+      // The stream closed without a terminal event (backend restart, proxy timeout, dropped connection).
+      return state.status === "streaming"
+        ? failRun(state, "The connection closed before the pipeline finished.", "connection")
+        : state;
     case "reset":
       return { ...initialState, stages: initialStages() };
   }
@@ -169,6 +181,7 @@ export function useAgentStream() {
   const guard = useCallback(async (fn: () => Promise<void>) => {
     try {
       await fn();
+      dispatch({ kind: "ended" });
     } catch (err) {
       if (isAbort(err)) return;
       dispatch({ kind: "fail", error: err instanceof Error ? err.message : String(err) });

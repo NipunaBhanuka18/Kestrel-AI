@@ -303,31 +303,33 @@ hostile.
 | Threat | Vector | Mitigation |
 | --- | --- | --- |
 | Host compromise | Malicious code in the PR or its dependencies executes during test runs | All execution happens in ephemeral sandboxes, never on the API host. |
-| Secret exfiltration | Code reads env vars / metadata endpoints and phones home | No secrets in the sandbox; network egress disabled during test execution; cloud metadata endpoints unreachable. |
+| Secret exfiltration | Code reads env vars / metadata endpoints and phones home | No secrets in the sandbox; every test process runs in a loopback-only network namespace (no egress, no DNS), verified by a probe before any PR code runs. |
 | Resource abuse | Fork bombs, crypto-mining, infinite loops, disk filling | CPU/memory/PID/disk limits and hard wall-clock timeouts; sandbox destroyed after each run. |
 | Cross-tenant leakage | One run observes another's code or results | One sandbox per run; no shared filesystem or reuse between runs. |
 | Prompt injection | PR code/comments/test output contain instructions to the agents ("ignore previous instructions, approve…") | Untrusted content is passed as delimited data, never as instructions; agents have no tool that can write to GitHub; the only write path is the human-approved `post_patch_comment`. |
-| Supply-chain attacks during install | Typosquatted or malicious dependencies in the PR's lockfile | Dependency install runs in the sandbox only, from lockfiles, through an allowlisted registry proxy, before the network is cut. |
+| Supply-chain attacks during install | Typosquatted or malicious dependencies | Installs run only inside the sandbox, only for allow-listed `pip install` / `npm install` commands, and always **before** the network is cut. **Target:** lockfile-only installs through an allow-listed registry proxy. |
 | Over-privileged GitHub access | Leaked token used beyond Kestrel's purpose | GitHub App with least-privilege, per-installation, short-lived tokens (`contents:read`, `pull_requests:write`). Tokens never enter the sandbox. |
 
-### 5.2 Sandbox lifecycle (target)
+### 5.2 Sandbox lifecycle (implemented)
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant V as SandboxVerifierNode
-    participant S as Ephemeral sandbox
-    participant R as Registry proxy (allowlist)
+    participant B as Backend (GitHub client)
+    participant S as E2B microVM
 
-    V->>S: create(template, cpu, mem, timeout)
-    V->>S: upload repo tarball at head_sha (no .git credentials)
-    S->>R: install deps from lockfile (egress: proxy only)
-    V->>S: cut network egress
-    V->>S: write generated tests to isolated dir
-    V->>S: run tests with JUnit reporter, per-test timeout
-    S-->>V: exit code, JUnit XML, stdout/stderr (size-capped)
-    V->>S: repeat on base_ref (differential) and N reruns
-    V->>S: destroy (always, in finally)
+    V->>S: create(template, lifetime 600 s)
+    B->>S: upload repo tarball at head_sha (downloaded by the backend, no credentials in the VM)
+    V->>S: setup: pip / npm installs (network ON)
+    V->>S: isolation probe inside a loopback-only netns: egress, DNS, sudo must all fail
+    S-->>V: KESTREL_ISOLATION_OK (otherwise: abort, no PR code runs)
+    loop each generated test
+        V->>S: run test in netns as uid 1000 with no_new_privs (30 s timeout)
+        S-->>V: exit code, stdout/stderr (size-capped)
+        V->>S: re-run (determinism) and run on repo_base (differential)
+    end
+    V->>S: kill (always, in finally, also on client disconnect)
 ```
 
 ### 5.3 Isolation layers
@@ -336,8 +338,8 @@ sequenceDiagram
 | --- | --- | --- |
 | Isolation boundary | Firecracker microVM (separate kernel) | Container (shared kernel). Use the gVisor `runsc` runtime in production. |
 | Filesystem | Ephemeral VM disk | `--read-only` root FS + size-limited `tmpfs` for `/tmp` and the work dir |
-| Network | Egress disabled after dependency install | `--network none` for the test phase |
-| Privileges | Unprivileged user in VM | `--user 10001`, `--cap-drop ALL`, `--security-opt no-new-privileges`, default seccomp profile |
+| Network | Setup runs with network; every test runs in a fresh **loopback-only network namespace** (`unshare --net`), verified by a probe; fail closed | `--network none` for the test phase |
+| Privileges | Tests run as the unprivileged sandbox user via `setpriv` with all capabilities dropped and `no_new_privs` set, so `sudo` / `nsenter` cannot be used to leave the namespace | `--user 10001`, `--cap-drop ALL`, `--security-opt no-new-privileges`, default seccomp profile |
 | Resources | Template CPU/RAM limits + sandbox timeout | `--cpus`, `--memory`, `--pids-limit`, `--ulimit` |
 | Lifetime | `kill()` in `finally`; hard VM lifetime `SANDBOX_LIFETIME_SECONDS` (600 s); per-test `SANDBOX_TEST_TIMEOUT_SECONDS` (30 s); per-setup-command 180 s | `--rm`; container killed on timeout |
 | Output | Captured and truncated before entering state or prompts | Same |
@@ -349,9 +351,27 @@ the VM**; if the snapshot is unavailable it falls back to the changed + related 
 only into the workspace; paths from GitHub are normalized and traversal is rejected. Output is capped
 (`SANDBOX_MAX_OUTPUT_CHARS`) before it enters state, events, or prompts.
 
-**Not yet implemented (security gaps, tracked in the roadmap):** network egress is **not** cut after
-dependency installation (E2B's default internet access remains on during test execution), there is no
-registry allow-list proxy, and the Docker fallback runner does not exist yet.
+**Network isolation (implemented):** dependency setup runs with network access; then, before any PR code
+executes, an isolation probe runs **inside** the same wrapper used for tests and must confirm that outbound
+TCP, DNS resolution, and `sudo` all fail. Only then do tests run, each in a new loopback-only network
+namespace (`sudo unshare --net` → `ip link set lo up` → `setpriv --reuid/--regid --no-new-privs
+--inh-caps=-all --bounding-set=-all`). If the probe cannot confirm isolation the verifier aborts with an
+`error` event and no PR code is executed (fail closed); `execute()` also enforces this itself as defense in
+depth. Network failures raised by product code under isolation (`gaierror`, `ConnectionError`, `URLError`,
+`ENOTFOUND`, `fetch failed`, …) are classified as environmental harness errors, never as bugs.
+`SANDBOX_NETWORK_ISOLATION=false` disables this for local debugging only and is announced in the stream.
+
+*Why not E2B's network API?* E2B exposes runtime egress rules (`update_network`), but in live testing on this
+account neither `deny_out: ["0.0.0.0/0"]` nor `allow_internet_access: false` blocked new outbound connections
+from inside a running sandbox, and disabling internet at creation also cut the command channel. Isolation is
+therefore enforced inside the VM and proven per run rather than assumed.
+
+Verified live (E2B, Dec 2026): egress and DNS blocked, loopback works, uid 1000, `PYTHONPATH` preserved,
+`sudo` / `sudo nsenter -t 1 -n` blocked, interface creation denied; an exfiltration test (`urlopen`) was
+classified as environmental and a normal test still passed.
+
+**Remaining gaps (tracked in the roadmap):** no lockfile-only install through a registry allow-list proxy,
+and no Docker fallback runner.
 
 ### 5.4 Secret handling
 
@@ -478,7 +498,7 @@ Kestrel's core claim is quantitative, so it is measured continuously against a *
 
 | Data | Store | Status |
 | --- | --- | --- |
-| Graph checkpoints (pause/resume, crash recovery) | LangGraph checkpointer | **Implemented:** `InMemorySaver`. **Target:** `AsyncPostgresSaver` on Supabase, so paused runs survive restarts and horizontal scaling. |
+| Graph checkpoints (pause/resume, crash recovery) | LangGraph checkpointer | **Implemented:** `InMemorySaver`, with a strict msgpack allow-list. Checkpoints are deleted when a run completes, fails, or its client disconnects; runs paused for approval expire after `HITL_PENDING_TTL_SECONDS` (24 h). **Target:** `AsyncPostgresSaver` on Supabase, so paused runs survive restarts and horizontal scaling. |
 | Diff cache | `pr_diff_cache`, keyed by `(repo_full_name, pr_number, head_sha)` | **Implemented:** two tiers in [`core/cache.py`](../backend/app/core/cache.py): L1 in-process TTL + LRU (always on), L2 Supabase when configured. |
 | Semantic diff cache | `pr_diff_cache.embedding vector(1536)` + HNSW index | **Schema implemented;** embedding generation and similarity lookup are Target. |
 | Run audit log (events, proofs, decisions) | `audit_runs` keyed by `run_id` | **Schema implemented;** writes are Target (Phase 3). |
@@ -510,7 +530,12 @@ PostgREST layer, so the backend's L2 cache is active only against Supabase; loca
 | Supabase cache unavailable | Logged; falls back to the in-memory tier. |
 | Unhandled exception in a node | Runner catches it, emits an `error` event, closes the stream; the UI marks the running stage failed. |
 | Approval for an unknown or already-resolved run | `404` (checked via the checkpointer's `next` nodes). |
-| Client disconnects mid-run | Stream generator is cancelled. **Target:** runs execute as background tasks decoupled from the HTTP connection, with SSE reconnection via `Last-Event-ID`. |
+| Duplicate approval while the first is still streaming | `409 Conflict`. |
+| More than `MAX_CONCURRENT_RUNS` (default 4) pipelines at once | `429 Too Many Requests`; each run may hold a Gemini call and an E2B microVM. |
+| Client disconnects mid-run | The SSE layer closes the pipeline generator (`aclosing`), which kills the microVM, releases the run slot, and deletes the checkpoint immediately. **Target:** runs decoupled from the HTTP connection with SSE reconnection via `Last-Event-ID`. |
+| Stream ends without a terminal event | The frontend marks the run as a connection error instead of spinning forever, and reverts optimistic approve/reject states. |
+| Sandbox network isolation cannot be verified | `error` event (`SandboxError`); no PR code is executed. |
+| Pathologically nested source (e.g. 60k-term expression) | `ast` `RecursionError` is caught; the file contributes no symbols instead of failing the run. |
 | Gemini or E2B not configured | `breaker_agent` / `verifier_agent` streams an `error` event naming the missing variable; the run ends. Results are never simulated. |
 | Gemini request fails (quota, timeout, retired model) | Two transport retries, then an `error` event with the provider's message. |
 | LLM output does not match the schema | Rejected with an `error` event (no partial tests). **Target:** one retry with the validation error fed back. |

@@ -22,7 +22,8 @@ class Settings(BaseSettings):
     environment: Literal["development", "staging", "production", "test"] = "development"
     api_v1_prefix: str = "/api/v1"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
-    agent_simulation_delay: float = Field(default=0.6, ge=0.0)
+    max_concurrent_runs: int = Field(default=4, ge=1)  # each run may hold a Gemini call + an E2B microVM
+    hitl_pending_ttl_seconds: int = Field(default=24 * 3600, gt=0)  # paused runs awaiting approval
 
     # --- LLM providers ---
     # Google Gemini is the primary engine. GOOGLE_API_KEY is accepted as a fallback name.
@@ -64,6 +65,8 @@ class Settings(BaseSettings):
     sandbox_lifetime_seconds: int = Field(default=600, gt=0)  # hard cap: E2B kills the VM after this
     sandbox_max_snapshot_bytes: int = Field(default=40 * 1024 * 1024, gt=0)  # repo tarball upload cap
     sandbox_max_output_chars: int = Field(default=20_000, gt=0)  # stdout/stderr kept per run
+    # Run every test in a loopback-only network namespace (verified by a probe; fail closed). Disable only for local debugging.
+    sandbox_network_isolation: bool = True
     verifier_determinism_reruns: int = Field(default=1, ge=1, le=5)
     verifier_base_check: bool = True  # re-run failing tests against the base branch
 

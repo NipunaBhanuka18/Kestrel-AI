@@ -449,7 +449,10 @@ class _FakeCommands:
 
 
 class FakeE2BSandbox:
-    def __init__(self) -> None:
+    def __init__(self, *, isolation_broken: bool = False) -> None:
+        self.isolation_broken = isolation_broken
+        self.isolated_commands: list[str] = []  # inner commands that ran inside the isolation wrapper
+        self.unisolated_test_runs: list[str] = []  # test commands that ran WITHOUT isolation (must stay empty)
         self.files: dict[str, Any] = {}
         self.commands_log: list[tuple[str, str]] = []
         self.runs: dict[str, int] = {}
@@ -466,8 +469,18 @@ class FakeE2BSandbox:
         import shlex
         import tarfile
 
-        from app.tools.sandbox_runner import BASE_DIR, HOME, REPO_DIR
+        from app.tools.sandbox_runner import BASE_DIR, HOME, ISOLATION_OK, REPO_DIR
 
+        if "kestrel-isolate" in cmd:
+            inner = shlex.split(cmd)[-1]
+            self.isolated_commands.append(inner)
+            if "isolation_probe" in inner:
+                return 0, ("KESTREL_ISOLATION_FAILED" if self.isolation_broken else ISOLATION_OK)
+            cmd = inner
+        elif ("pytest" in cmd or cmd.startswith("node ") or "/tsx " in cmd) and " install " not in cmd:
+            self.unisolated_test_runs.append(cmd)
+        if cmd == "id -u && id -g":
+            return 0, "1000\n1000\n"
         if cmd.startswith("mkdir -p") or "pip install" in cmd or cmd.startswith("npm "):
             return 0, ""
         if cmd.startswith("tar -xzf"):
@@ -547,14 +560,15 @@ def _node_output(ws: str, test_file: str, kind: str) -> tuple[int, str]:
 class FakeE2B:
     """Factory for ``E2BSandboxRunner(sandbox_factory=...)`` that records every sandbox it creates."""
 
-    def __init__(self, *, fail_create: Exception | None = None) -> None:
+    def __init__(self, *, fail_create: Exception | None = None, isolation_broken: bool = False) -> None:
         self.created: list[FakeE2BSandbox] = []
         self.fail_create = fail_create
+        self.isolation_broken = isolation_broken
 
     async def __call__(self) -> Any:
         if self.fail_create is not None:
             raise self.fail_create
-        sbx = FakeE2BSandbox()
+        sbx = FakeE2BSandbox(isolation_broken=self.isolation_broken)
         self.created.append(sbx)
         return _SandboxView(sbx)
 

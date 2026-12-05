@@ -98,9 +98,11 @@ GitHub access goes through MCP, a standard tool interface, instead of ad-hoc API
 provider-agnostic, and the same context layer can serve other code hosts.
 
 **🧪 Isolated sandboxed execution for deterministic verification.**
-PR code and generated tests run in ephemeral E2B microVMs (hardened Docker fallback) with no secrets, no network
-during tests, and hard resource and time limits. An exit code and a stack trace are the only things that can turn a
-hypothesis into a finding.
+PR code and generated tests run in ephemeral E2B microVMs with no secrets inside. Dependencies install
+first; then every test runs in a loopback-only network namespace with privilege escalation disabled, so
+untrusted code cannot call out or exfiltrate data. Isolation is verified by a probe on every run, and if it
+can't be proven, no PR code runs. Tests have hard time limits and the VM is always destroyed. An exit code
+and a stack trace are the only things that can turn a hypothesis into a finding.
 
 **📈 Observability & evaluation pipeline.**
 Every LLM call, token, dollar, and node latency is traced in Langfuse. Precision and recall are benchmarked against a
@@ -216,10 +218,10 @@ kestrel-ai/
 
 | Phase | Milestone | Status |
 | --- | --- | --- |
-| **0** | Foundation & scaffolding: monorepo, typed schemas, LangGraph wiring, SSE streaming, dark-mode UI | ✅ Complete |
+| **0** | Foundation & scaffolding: monorepo, typed schemas, LangGraph wiring, SSE streaming, light/dark UI | ✅ Complete |
 | **1** | GitHub MCP ingestion & AST context engine, semantic diff cache (pgvector) | 🚧 In progress (core implemented) |
 | **2** | Adversarial breaker & sandbox execution loop, false-positive filtering | 🚧 In progress (core implemented) |
-| **3** | Patch generation, durable HITL, one-click GitHub review posting | 🔲 Planned |
+| **3** | Patch generation, durable HITL, one-click GitHub review posting | 🔲 Planned (HITL core done early) |
 | **4** | Langfuse tracing, 50+ PR golden-dataset evals, cloud deployment | 🔲 Planned |
 
 Full task breakdown and exit criteria: [**docs/ROADMAP.md**](./docs/ROADMAP.md).

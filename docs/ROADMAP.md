@@ -102,7 +102,8 @@ is still pending.
 
 **Sandbox**
 - [x] `E2BSandboxRunner`: create microVM, upload repo snapshot at `head_sha` (no credentials in the VM), install deps, run, destroy in `finally`
-- [ ] Cut network egress after dependency install; registry allow-list proxy
+- [x] Cut network egress after dependency install: tests run in a loopback-only network namespace with `no_new_privs`, verified by a probe per run (fail closed)
+- [ ] Lockfile-only dependency installs through a registry allow-list proxy
 - [ ] `DockerSandboxRunner` fallback: `--network none`, read-only rootfs, `--cap-drop ALL`, non-root, CPU/memory/PID limits, gVisor-ready
 - [x] Per-test, per-setup, and per-VM timeouts; output size caps; timeouts recorded as *inconclusive*
 - [x] Language runners: pytest (native tracebacks) and Node / tsx assert scripts (JS/TS)
@@ -114,6 +115,14 @@ is still pending.
 - [x] Differential execution on `base_sha` to separate regressions from pre-existing bugs
 - [x] Determinism check: re-runs with a stable failure signature
 - [ ] Bounded breaker refinement cycle for harness errors (`verifier → breaker`, max iterations in state)
+- [x] Network failures under isolation classified as environmental, never as bugs
+
+**Hardening (Phase 0–2 audit)**
+- [x] Run lifecycle: checkpoints deleted on completion, failure, or disconnect; paused runs expire after a TTL
+- [x] Bounded concurrency (`MAX_CONCURRENT_RUNS`, HTTP 429) and duplicate-approval protection (HTTP 409)
+- [x] Client disconnect mid-run kills the sandbox and releases resources immediately
+- [x] Analyzer survives pathological input (`RecursionError`); breaker prompt bounds the symbol list
+- [x] Frontend: streams that end without a terminal event surface as errors; optimistic approvals revert on failure
 
 **Exit criteria:** on a seed set of 10 PRs with known bugs and 10 clean PRs, zero findings on clean PRs and at
 least one verified finding on a majority of buggy PRs, each with a reproducible failing proof.

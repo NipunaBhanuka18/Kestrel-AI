@@ -190,7 +190,7 @@ def extract_python_symbols(source: str) -> list[SymbolDef]:
     """All function/method/class definitions with decorator-inclusive line spans. [] on syntax errors."""
     try:
         tree = ast.parse(source)
-    except (SyntaxError, ValueError):
+    except (SyntaxError, ValueError, RecursionError, MemoryError):  # pathological nesting must not crash a run
         return []
     out: list[SymbolDef] = []
 
@@ -207,7 +207,10 @@ def extract_python_symbols(source: str) -> list[SymbolDef]:
             else:
                 visit(child, prefix, in_class)  # defs nested in if/try/with blocks
 
-    visit(tree, "", False)
+    try:
+        visit(tree, "", False)
+    except RecursionError:
+        return out  # keep what was collected before the depth limit
     return out
 
 
@@ -436,7 +439,7 @@ def _python_imports(source: str, path: str) -> list[str]:
     """Candidate repo-relative paths for modules imported by a Python file."""
     try:
         tree = ast.parse(source)
-    except (SyntaxError, ValueError):
+    except (SyntaxError, ValueError, RecursionError, MemoryError):  # pathological nesting must not crash a run
         return []
     pkg_dir = posixpath.dirname(path)
     out: list[str] = []
