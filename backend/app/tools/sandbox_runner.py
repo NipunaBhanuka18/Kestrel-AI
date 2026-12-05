@@ -9,6 +9,12 @@ killed in a ``finally`` block. Inside it:
 * ``/home/user/repo_base`` — created lazily for the base-branch check: a copy of HEAD with the PR's
   changed files reverted to their base versions.
 
+Network isolation: dependency installation runs with network access, then every test command executes
+inside a fresh Linux network namespace (loopback only, no DNS, no egress) as the unprivileged sandbox user
+with ``no_new_privs`` set, so PR code cannot use ``sudo``/``nsenter`` to regain the host namespace.
+E2B's runtime ``update_network`` egress rules were verified **not** to block egress for this account, so
+isolation is enforced inside the VM and **proven by a probe** before any PR code runs (fail closed).
+
 Each test runs with a hard per-command timeout. There is no simulated fallback: without ``E2B_API_KEY``
 the runner refuses to start (:class:`SandboxNotConfiguredError`) so results are never faked.
 """
@@ -42,6 +48,35 @@ class SandboxError(Exception):
     """The sandbox could not be created or prepared."""
 
 
+class SandboxIsolationError(SandboxError):
+    """Network isolation could not be verified; untrusted code must not run."""
+
+
+ENV_KEYS = ("PYTHONPATH", "PYTHONDONTWRITEBYTECODE", "PYTHONHASHSEED", "CI", "NO_COLOR", "FORCE_COLOR", "TZ")
+ISOLATION_PROBE_PATH = f"{TOOLS_DIR}/isolation_probe.py"
+ISOLATION_OK = "KESTREL_ISOLATION_OK"
+# Runs INSIDE the isolation wrapper: every escape route must fail for the marker to be printed.
+ISOLATION_PROBE = f"""import socket, subprocess
+ok = True
+try:
+    socket.create_connection(("1.1.1.1", 443), timeout=3)
+    ok = False
+except OSError:
+    pass
+try:
+    socket.gethostbyname("pypi.org")
+    ok = False
+except OSError:
+    pass
+try:
+    if subprocess.run(["sudo", "-n", "true"], capture_output=True, timeout=5).returncode == 0:
+        ok = False
+except (OSError, subprocess.SubprocessError):
+    pass
+print("{ISOLATION_OK}" if ok else "KESTREL_ISOLATION_FAILED")
+"""
+
+
 @dataclass(frozen=True)
 class ExecutionResult:
     command: str
@@ -64,6 +99,10 @@ class SandboxSession(Protocol):
     def provider(self) -> Provider: ...
     @property
     def snapshot_mode(self) -> Literal["tarball", "files"]: ...
+    @property
+    def network_isolated(self) -> bool: ...
+
+    async def isolate_network(self) -> None: ...
 
     async def run_setup(self, commands: list[str]) -> list[ExecutionResult]: ...
     async def prepare_base(self, files: dict[str, str | None]) -> None: ...
@@ -96,6 +135,22 @@ def _q(path: str) -> str:
     return "'" + path.replace("'", "'\"'\"'") + "'"
 
 
+def isolate_command(cmd: str, uid: int, gid: int) -> str:
+    """Wrap ``cmd`` to run in a new network namespace (loopback only) as an unprivileged, non-escalatable user.
+
+    ``sudo`` is needed only to create the namespace; ``setpriv`` then drops to ``uid``/``gid`` with all
+    capabilities removed and ``no_new_privs`` set, which also disables setuid binaries such as ``sudo``.
+    """
+    inner = (
+        f"ip link set lo up && exec setpriv --reuid={uid} --regid={gid} --init-groups "
+        '--no-new-privs --inh-caps=-all --bounding-set=-all -- "$@"'
+    )
+    return (
+        f"sudo -n --preserve-env={','.join(ENV_KEYS)} unshare --net -- "
+        f"sh -c {_q(inner)} kestrel-isolate sh -c {_q(cmd)}"
+    )
+
+
 class E2BSession:
     provider: Literal["e2b"] = "e2b"
 
@@ -104,9 +159,11 @@ class E2BSession:
         self._s = settings
         self.snapshot_mode: Literal["tarball", "files"] = "files"
         self.base_ready = False
+        self.network_isolated = False
+        self._uid_gid: tuple[int, int] | None = None
 
     def _envs(self, ws: str) -> dict[str, str]:
-        return {
+        return {  # keys must stay in ENV_KEYS so the isolation wrapper preserves them
             "PYTHONPATH": f"{ws}:{ws}/src",
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONHASHSEED": "0",
@@ -160,6 +217,25 @@ class E2BSession:
     async def run_setup(self, commands: list[str]) -> list[ExecutionResult]:
         return [await self._run(c, cwd=REPO_DIR, timeout=self._s.sandbox_setup_timeout_seconds) for c in commands]
 
+    async def isolate_network(self) -> None:
+        """Verify that the isolation wrapper blocks egress, DNS, and privilege escalation. Fail closed."""
+        if self.network_isolated:
+            return
+        ids = await self._run("id -u && id -g", cwd=HOME, timeout=15)
+        try:
+            uid, gid = (int(x) for x in ids.stdout.split()[:2])
+        except ValueError as exc:
+            raise SandboxIsolationError(f"could not determine sandbox user ids: {ids.output[:200]}") from exc
+        await self._sbx.files.write(ISOLATION_PROBE_PATH, ISOLATION_PROBE)
+        probe = await self._run(isolate_command(f"python3 {ISOLATION_PROBE_PATH}", uid, gid), cwd=HOME, timeout=30)
+        if probe.exit_code != 0 or ISOLATION_OK not in probe.stdout:
+            raise SandboxIsolationError(
+                "Network isolation could not be verified, so untrusted PR code was not executed "
+                f"(probe exit {probe.exit_code}: {probe.output.strip()[-200:]})"
+            )
+        self._uid_gid = (uid, gid)
+        self.network_isolated = True
+
     async def prepare_base(self, files: dict[str, str | None]) -> None:
         """Copy HEAD to the base workspace and revert the PR's files (None = file absent at base)."""
         r = await self._run(f"rm -rf {BASE_DIR} && cp -a {REPO_DIR} {BASE_DIR}", cwd=HOME, timeout=120)
@@ -178,7 +254,14 @@ class E2BSession:
     async def execute(self, test: AdversarialTestCase, workspace: Workspace = "head") -> ExecutionResult:
         ws = REPO_DIR if workspace == "head" else BASE_DIR
         await self._sbx.files.write(f"{ws}/{test.test_filename}", test.test_code)
-        return await self._run(test.run_command, cwd=ws, timeout=self._s.sandbox_test_timeout_seconds)
+        cmd = test.run_command
+        if self._s.sandbox_network_isolation:
+            await self.isolate_network()  # defense in depth: never run PR code before isolation is proven
+            assert self._uid_gid is not None
+            cmd = isolate_command(cmd, *self._uid_gid)
+        res = await self._run(cmd, cwd=ws, timeout=self._s.sandbox_test_timeout_seconds)
+        # Record the test's own command (what a reviewer would run), not the isolation wrapper.
+        return ExecutionResult(test.run_command, res.exit_code, res.stdout, res.stderr, res.duration_ms, res.timed_out)
 
 
 SandboxFactory = Callable[[], Awaitable[Any]]

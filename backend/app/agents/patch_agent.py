@@ -6,7 +6,7 @@ from typing import Any, Final
 
 from langgraph.types import interrupt
 
-from app.agents.events import emit, simulate_work
+from app.agents.events import emit
 from app.graph.state import KestrelGraphState
 from app.schemas.pr_schema import (
     AgentEventType,
@@ -24,7 +24,6 @@ AGENT: Final = "patch_agent"
 async def patch_agent(state: KestrelGraphState) -> dict[str, Any]:
     emit(state.run_id, AGENT, AgentEventType.NODE_STARTED,
          f"Drafting minimal patches for {len(state.verified_bugs)} verified bug(s)")
-    await simulate_work()
 
     patches: list[PatchProposal] = []
     for bug in state.verified_bugs:
@@ -32,7 +31,6 @@ async def patch_agent(state: KestrelGraphState) -> dict[str, Any]:
         patches.append(patch)
         emit(state.run_id, AGENT, AgentEventType.PATCH_PROPOSED, patch.summary,
              {"patch": patch.model_dump(mode="json")})
-        await simulate_work(0.4)
 
     emit(state.run_id, AGENT, AgentEventType.AWAITING_APPROVAL,
          "Patches ready — awaiting human approval before posting to GitHub",

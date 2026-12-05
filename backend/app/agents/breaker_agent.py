@@ -36,6 +36,7 @@ from app.tools.sandbox_runner import TOOLS_DIR
 
 AGENT: Final = "breaker_agent"
 HEARTBEAT_SECONDS: Final = 4.0
+MAX_PROMPT_SYMBOLS: Final = 200  # the symbol list is a "required" prompt section, so it must be bounded
 
 PYTEST_CMD: Final = "python -m pytest -q --tb=native --no-header -p no:cacheprovider --noconftest -o addopts= {file}"
 NODE_CMD: Final = "node {file}"
@@ -112,8 +113,11 @@ def build_user_prompt(ctx: DiffContext, budget: int, max_tests: int) -> tuple[st
         f"Description:\n{(ctx.body or '(none)')[:4000]}\n\n", required=True)
 
     if ctx.modified_symbols:
+        shown = ctx.modified_symbols[:MAX_PROMPT_SYMBOLS]
         lines = [f"- {s.file_path} :: {s.qualified_name} ({s.kind}, lines {s.start_line}-{s.end_line})"
-                 for s in ctx.modified_symbols]
+                 for s in shown]
+        if len(ctx.modified_symbols) > len(shown):
+            lines.append(f"- … and {len(ctx.modified_symbols) - len(shown)} more")
         add("## Modified symbols\n" + "\n".join(lines) + "\n\n", required=True)
 
     add("## Changed files (unified diffs)\n", required=True)

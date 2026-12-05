@@ -30,7 +30,16 @@ export async function postSSE(
     signal,
   });
   if (!res.ok || !res.body) {
-    const detail = await res.text().catch(() => "");
+    const text = await res.text().catch(() => "");
+    let detail = text;
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (parsed && typeof parsed === "object" && "detail" in parsed && typeof parsed.detail === "string") {
+        detail = parsed.detail; // FastAPI HTTPException body: {"detail": "..."}
+      }
+    } catch {
+      // not JSON: keep the raw text
+    }
     throw new Error(`Request failed (${res.status}): ${detail || res.statusText}`);
   }
 

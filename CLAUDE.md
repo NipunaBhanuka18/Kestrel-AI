@@ -67,6 +67,7 @@ Routing: if the verifier produces zero verified bugs, the graph skips PatchAgent
 
 - **Never hardcode API keys.** Use Pydantic `BaseSettings` reading from `.env`.
 - **All backend I/O must be async** (GitHub API, LLM calls, sandbox execution).
+- **Never execute PR code or generated tests outside the verified network-isolation wrapper** (`isolate_command` in `backend/app/tools/sandbox_runner.py`). If the isolation probe cannot prove egress, DNS, and `sudo` are blocked, fail closed: report an error and never run the code with network access.
 - **Stream every LangGraph node transition via SSE** so the frontend displays live agent reasoning.
 - All inter-agent state and tool outputs are Pydantic v2 models — no untyped dicts crossing agent boundaries.
 - Every LLM call and node must be traced through Langfuse once real LLM logic lands.
@@ -87,10 +88,10 @@ Milestone phases (canonical definitions live in `docs/ROADMAP.md`):
 | Phase | Theme |
 | --- | --- |
 | 0 | Foundation & scaffolding (complete) |
-| 1 | GitHub MCP ingestion & AST context engine (+ pgvector semantic diff cache) |
-| 2 | Adversarial breaker & sandbox execution loop (+ false-positive filtering) |
-| 3 | Patch generation & human-in-the-loop (durable checkpoints, GitHub review posting) |
-| 4 | Observability, golden-dataset evals (50+ PRs, precision/recall) & cloud deployment |
+| 1 | GitHub MCP ingestion & AST context engine (+ pgvector semantic diff cache) (in progress, core implemented) |
+| 2 | Adversarial breaker & sandbox execution loop (+ false-positive filtering) (in progress, core implemented) |
+| 3 | Patch generation & human-in-the-loop (durable checkpoints, GitHub review posting) (planned, HITL core done early) |
+| 4 | Observability, golden-dataset evals (50+ PRs, precision/recall) & cloud deployment (planned) |
 
 ## Git & Pull Request Workflow
 

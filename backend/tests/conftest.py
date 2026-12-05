@@ -1,8 +1,7 @@
 import os
 
 # Must be set before app modules read settings. Explicit blanks override any developer `.env`
-# so tests are hermetic: no real GitHub/Gemini/E2B keys, no Supabase, no artificial delays.
-os.environ["AGENT_SIMULATION_DELAY"] = "0"
+# so tests are hermetic: no real GitHub/Gemini/E2B keys, no Supabase.
 os.environ["ENVIRONMENT"] = "test"
 for _key in (
     "GITHUB_TOKEN", "GEMINI_API_KEY", "GOOGLE_API_KEY", "E2B_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
