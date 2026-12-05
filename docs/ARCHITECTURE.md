@@ -1,0 +1,437 @@
+# Kestrel Architecture
+
+> Deep technical blueprint for Kestrel's verification pipeline. For the product overview see the
+> [README](../README.md); for delivery milestones see the [Roadmap](./ROADMAP.md).
+
+**Reading this document:** every section separates **Implemented** (in the codebase today) from **Target**
+(the design to build toward). The scaffold (Phase 0) runs the full graph end to end with simulated agents
+and a simulated sandbox; real LLM, GitHub, and E2B integrations land in Phases 1–3.
+
+## Contents
+
+1. [Design principles](#1-design-principles)
+2. [System overview](#2-system-overview)
+3. [State machine & node contracts](#3-state-machine--node-contracts)
+4. [The zero-false-positive guarantee](#4-the-zero-false-positive-guarantee)
+5. [Security & isolation model](#5-security--isolation-model)
+6. [Streaming & observability](#6-streaming--observability)
+7. [Evaluation methodology](#7-evaluation-methodology)
+8. [Persistence](#8-persistence)
+9. [Failure modes & error handling](#9-failure-modes--error-handling)
+
+---
+
+## 1. Design principles
+
+| Principle | What it means in practice |
+| --- | --- |
+| **Execution is the source of truth** | An LLM may *propose* a bug. Only a sandbox execution can *confirm* one. No finding reaches a user without a failing run attached. |
+| **Typed boundaries everywhere** | All inter-agent state and tool I/O are Pydantic v2 models. Invalid states (e.g. a "bug" backed by a passing test) are unrepresentable, not just discouraged. |
+| **Untrusted by default** | PR code, generated tests, sandbox output, and PR text are all untrusted input — to the host *and* to downstream LLM prompts. |
+| **Humans own side effects** | Kestrel never writes to GitHub without an explicit human decision captured by a graph interrupt. |
+| **Everything observable** | Every node transition streams to the UI; every LLM call is traced with cost and latency. |
+
+## 2. System overview
+
+```mermaid
+flowchart LR
+    subgraph Client["Next.js 15 frontend"]
+        UI["PRInputBar"] --> Hook["useAgentStream"]
+        Hook --> Viz["AgentPipelineVisualizer"]
+        Hook --> Cards["VerifiedProofCard"]
+    end
+
+    subgraph API["FastAPI backend"]
+        Routes["routes.py<br/>POST /api/v1/analyze<br/>POST /api/v1/runs/:id/approve"]
+        Runner["graph/runner.py<br/>graph stream to AgentEvent"]
+        Graph["LangGraph<br/>compiled workflow"]
+        Routes --> Runner --> Graph
+    end
+
+    subgraph External["External services"]
+        GH["GitHub<br/>MCP / REST"]
+        SBX["E2B sandbox<br/>Docker fallback"]
+        LLM["LLM providers"]
+        DB[("Supabase<br/>Postgres + pgvector")]
+        LF["Langfuse"]
+    end
+
+    Hook -- "POST JSON" --> Routes
+    Routes -- "SSE: AgentEvent JSON" --> Hook
+    Graph --> GH
+    Graph --> SBX
+    Graph --> LLM
+    Graph --> DB
+    Graph -. traces .-> LF
+```
+
+| Component | Path | Responsibility |
+| --- | --- | --- |
+| API | [`backend/app/api/routes.py`](../backend/app/api/routes.py) | Validates input, allocates `run_id`, wraps the event stream in SSE. |
+| Runner | [`backend/app/graph/runner.py`](../backend/app/graph/runner.py) | Drives the compiled graph and flattens its output into one ordered `AgentEvent` stream. Detects interrupts and emits terminal events. |
+| Workflow | [`backend/app/graph/workflow.py`](../backend/app/graph/workflow.py) | Declares nodes, edges, conditional routing, and the checkpointer. |
+| State | [`backend/app/graph/state.py`](../backend/app/graph/state.py) | `KestrelGraphState`: the single typed state object shared by all nodes. |
+| Schemas | [`backend/app/schemas/pr_schema.py`](../backend/app/schemas/pr_schema.py) | Every model that crosses an agent, tool, or network boundary. |
+| Tools | [`backend/app/tools/`](../backend/app/tools/) | `GitHubClient` and `SandboxRunner` protocols with stub implementations. |
+| Frontend hook | [`frontend/src/lib/useAgentStream.ts`](../frontend/src/lib/useAgentStream.ts) | Reducer that folds `AgentEvent`s into UI state (stages, findings, patches). |
+
+## 3. State machine & node contracts
+
+### 3.1 Graph topology
+
+```mermaid
+stateDiagram-v2
+    [*] --> context_agent
+    context_agent --> breaker_agent
+    breaker_agent --> verifier_agent
+    verifier_agent --> patch_agent: verified_bugs not empty
+    verifier_agent --> [*]: no verified bugs (patch skipped)
+    patch_agent --> human_approval
+    human_approval --> [*]: approve or reject
+
+    note right of human_approval
+        interrupt() pauses the run.
+        State is checkpointed by thread_id = run_id.
+        Resumed by POST /runs/{id}/approve.
+    end note
+```
+
+Routing is implemented by `route_after_verification` in
+[`workflow.py`](../backend/app/graph/workflow.py): if `state.verified_bugs` is empty the graph ends and the
+runner emits a `node_skipped` event for `patch_agent`.
+
+**Target topology additions** (Phases 2–3):
+
+- **Breaker refinement cycle:** `verifier_agent → breaker_agent` when tests fail for *harness* reasons
+  (collection/import errors in the generated test), bounded by a max-iteration counter in state.
+- **Patch re-verification cycle:** `patch_agent → verifier_agent` to confirm each proposed patch makes its
+  reproduction test pass *and* does not break the existing suite, before it is shown to a human.
+
+### 3.2 Shared state
+
+`KestrelGraphState` (Pydantic model). Nodes return **partial updates**: dicts containing only the fields they
+own. LangGraph merges them into the checkpointed state.
+
+| Field | Type | Written by | Read by |
+| --- | --- | --- | --- |
+| `run_id` | `str` | API | all (event attribution, checkpoint thread) |
+| `pr` | `PRInput` | API | context, patch, human_approval |
+| `diff_context` | `DiffContext \| None` | context | breaker, verifier |
+| `test_cases` | `list[AdversarialTestCase]` | breaker | verifier |
+| `proofs` | `list[VerificationProof]` | verifier | runner (summary) |
+| `verified_bugs` | `list[BugFinding]` | verifier | router, patch |
+| `patches` | `list[PatchProposal]` | patch, human_approval | human_approval |
+| `approved` | `bool \| None` | human_approval | runner (summary) |
+
+### 3.3 Node contracts
+
+#### ContextAgent: [`agents/context_agent.py`](../backend/app/agents/context_agent.py)
+
+| | |
+| --- | --- |
+| **Input** | `pr: PRInput`, a validated `https://github.com/<owner>/<repo>/pull/<n>` URL with computed `owner`, `repo`, `number`. |
+| **Output** | `diff_context: DiffContext` with title, author, base/head refs, `head_sha`, language, and `files: list[ChangedFile]` (path, status, +/- counts, unified patch, optional full content). |
+| **Implemented** | Calls `GitHubClient.fetch_diff_context`, currently a deterministic stub. |
+| **Target** | Fetch PR metadata and files through the GitHub MCP server (REST fallback). Resolve **impact context**: for each changed symbol, collect its definition, direct callers, and imported types via AST analysis, ranked and truncated to a token budget. Cache embeddings of hunks in pgvector keyed by `(repo, blob_sha)` so re-runs on new commits only re-embed what changed. Pin all downstream work to `head_sha`. |
+
+#### BreakerAgent: [`agents/breaker_agent.py`](../backend/app/agents/breaker_agent.py)
+
+| | |
+| --- | --- |
+| **Input** | `diff_context: DiffContext` |
+| **Output** | `test_cases: list[AdversarialTestCase]`. Each has `target_file`, `target_symbol`, `category` (`edge_case`, `null_state`, `type_mismatch`, `logic_flaw`, `concurrency`), a falsifiable `hypothesis`, and self-contained `test_code`. |
+| **Implemented** | Returns three fixed test cases. |
+| **Target** | LLM call with **structured output** bound to `AdversarialTestCase`. Prompt contains only diff + impact context, never repository-wide instructions. Each test must target a changed symbol, contain one behavioral claim, and state the oracle it relies on (crash, type contract, documented behavior, invariant). Output is linted/parsed before it reaches the sandbox. |
+
+#### SandboxVerifierNode: [`agents/verifier_agent.py`](../backend/app/agents/verifier_agent.py)
+
+| | |
+| --- | --- |
+| **Input** | `test_cases`, `diff_context` |
+| **Output** | `proofs: list[VerificationProof]` (one per test: `passed`, `exit_code`, `stdout`, `stderr`, `duration_ms`, `sandbox_provider`) and `verified_bugs: list[BugFinding]`. |
+| **Rule** | **A test that passes is discarded.** Only failing tests can become `BugFinding`s. |
+| **Implemented** | Runs all tests concurrently via `SandboxRunner.run_test` (`asyncio.gather`). The simulated runner fails `null_state` and `logic_flaw` tests and passes the rest. Passing tests emit `finding_discarded`; failing ones emit `finding_verified`. |
+| **Target** | Real execution in E2B (Docker fallback) with the multi-stage filter described in [§4](#4-the-zero-false-positive-guarantee). |
+
+#### PatchAgent + HITL gate: [`agents/patch_agent.py`](../backend/app/agents/patch_agent.py)
+
+| | |
+| --- | --- |
+| **Input** | `verified_bugs` |
+| **Output** | `patches: list[PatchProposal]` (`finding_id`, `summary`, unified `diff`, `status`). After approval: statuses become `posted` / `rejected`, `approved` is set. |
+| **Implemented** | `patch_agent` emits template patches and an `awaiting_approval` event. A separate `human_approval` node calls `langgraph.types.interrupt()`; the run resumes via `Command(resume=ApprovalDecision)`, posts the selected patches through `GitHubClient.post_patch_comment` (stub), and marks the rest `rejected`. |
+| **Target** | LLM-generated minimal diff, constrained to the hunks implicated by the failing stack frames; re-verified in the sandbox (repro test now passes, existing tests still pass) before proposal; posted as a GitHub review with `suggestion` blocks plus the reproduction test and trace. |
+
+> **Why approval is a separate node:** LangGraph re-executes an interrupted node from the start on resume.
+> Isolating `interrupt()` in its own node means patch generation (expensive, non-deterministic) never re-runs
+> when a human clicks *Approve*.
+
+### 3.4 Schema-level invariants
+
+Invariants enforced by the type system rather than by convention:
+
+- `PRInput.pr_url` must match the GitHub PR URL pattern (HTTP 422 otherwise).
+- `BugFinding.proof.passed` **must be `False`**. Constructing a finding from a passing test raises a
+  validation error ([`pr_schema.py`](../backend/app/schemas/pr_schema.py), covered by
+  `test_bug_finding_rejects_passing_proof`).
+- All models use `extra="forbid"`: LLM structured outputs with hallucinated fields are rejected, not silently
+  dropped.
+- `VerificationProof.duration_ms >= 0`; `sandbox_provider ∈ {e2b, docker, simulated}` so simulated proofs can
+  never masquerade as real ones in audit logs.
+
+## 4. The zero-false-positive guarantee
+
+### 4.1 What is actually guaranteed
+
+Precision about the claim matters:
+
+> **Kestrel never reports a finding unless a concrete test, targeting code changed in the PR, fails
+> reproducibly in an isolated sandbox against the PR's head commit, for a reason located in that code.**
+
+This eliminates the dominant failure mode of LLM reviewers: hallucinated issues with no executable evidence.
+It does **not** by itself prove the test's *expectation* is what the author intended (the test-oracle
+problem). Kestrel addresses that with oracle grading ([§4.3](#43-the-oracle-problem)) and measures it
+directly with precision in evaluation ([§7](#7-evaluation-methodology)).
+
+### 4.2 The filter pipeline (target)
+
+Each candidate passes through progressively stricter gates. Failing any gate discards it with a recorded reason.
+
+```mermaid
+flowchart TD
+    T["Generated test case"] --> G0{"Static check:<br/>parses, imports target symbol,<br/>single assertion focus"}
+    G0 -- fail --> X0["Discard: malformed"]
+    G0 -- ok --> G1{"Run on HEAD:<br/>exit code"}
+    G1 -- "exit 0 (passes)" --> X1["Discard: hypothesis rejected"]
+    G1 -- "non-zero" --> G2{"Classify failure:<br/>parse JUnit XML + traceback"}
+    G2 -- "collection / import / syntax error<br/>or error raised in test code" --> X2["Discard: harness error<br/>(may loop back to Breaker)"]
+    G2 -- "assertion or exception<br/>raised in product code" --> G3{"Semantic diff filter:<br/>failing frames overlap changed hunks<br/>or their direct callees"}
+    G3 -- no --> X3["Discard: pre-existing or unrelated"]
+    G3 -- yes --> G4{"Differential run on BASE"}
+    G4 -- "also fails, same signature" --> X4["Reclassify: pre-existing bug<br/>(reported separately, not blamed on PR)"]
+    G4 -- "passes or N/A (new code)" --> G5{"Determinism:<br/>re-run N times on HEAD"}
+    G5 -- "inconsistent" --> X5["Discard: flaky"]
+    G5 -- "fails N/N, same signature" --> V["Verified BugFinding<br/>+ VerificationProof"]
+```
+
+| Gate | Mechanism | False positive it removes |
+| --- | --- | --- |
+| **Static check** | AST parse; verify the test imports and calls `target_symbol`. | Tests that don't exercise the change at all. |
+| **Exit code** | Run under pytest/jest with structured reporters (JUnit XML). Pass → discard. | The LLM's hypothesis was simply wrong. |
+| **Failure classification** | Parse the reporter output and traceback. Distinguish *failures* (assertion/exception from product code) from *errors* (collection, `ImportError`, `SyntaxError`, `NameError`/fixture errors raised in test code). | Broken generated tests that "fail" for reasons unrelated to the PR. |
+| **Semantic diff filter** | Map traceback frames to `(file, line)` and intersect with the PR's changed hunks plus the impact set from ContextAgent. | Failures in untouched code, environment issues, third-party library bugs. |
+| **Differential base run** | Execute the same test against `base_ref`. If it fails identically there, the PR didn't introduce it. | Blaming the PR for pre-existing bugs. |
+| **Determinism check** | Re-run N times (default 3) with fixed seeds; require an identical failure signature `(exception type, top product frame)`. | Flaky, timing- or order-dependent failures. |
+
+### 4.3 The oracle problem
+
+A failing assertion is only as trustworthy as the expectation it encodes. Kestrel grades each verified
+finding by oracle strength and surfaces the grade in the UI:
+
+| Oracle | Example | Confidence |
+| --- | --- | --- |
+| **Crash** | Unhandled `AttributeError`, `TypeError`, `KeyError` from product code on valid-typed input. | Highest. No expectation needed. |
+| **Contract** | Violates the function's own type hints, docstring, or a validated schema. | High. Cites the contract in the finding. |
+| **Invariant** | Domain invariant stated in the hypothesis (e.g. *total ≥ 0*). | Medium. Requires a justification grounded in code or docs. |
+| **Behavioral expectation** | "Lower-case codes should match." | Lowest. Suppressed by default unless justified by code or docs. |
+
+### 4.4 What the user sees
+
+Every surfaced finding carries its full evidence chain: hypothesis, runnable test code, sandbox provider,
+exit code, stdout/stderr, duration, and (Phase 3) a patch proven to turn the test green. A reviewer can
+reproduce any finding locally by copying one test.
+
+## 5. Security & isolation model
+
+Kestrel executes **two kinds of untrusted code**: the PR's own code (possibly from a fork, possibly
+malicious) and LLM-generated tests (possibly influenced by prompt injection in that PR). Both are treated as
+hostile.
+
+### 5.1 Threat model
+
+| Threat | Vector | Mitigation |
+| --- | --- | --- |
+| Host compromise | Malicious code in the PR or its dependencies executes during test runs | All execution happens in ephemeral sandboxes, never on the API host. |
+| Secret exfiltration | Code reads env vars / metadata endpoints and phones home | No secrets in the sandbox; network egress disabled during test execution; cloud metadata endpoints unreachable. |
+| Resource abuse | Fork bombs, crypto-mining, infinite loops, disk filling | CPU/memory/PID/disk limits and hard wall-clock timeouts; sandbox destroyed after each run. |
+| Cross-tenant leakage | One run observes another's code or results | One sandbox per run; no shared filesystem or reuse between runs. |
+| Prompt injection | PR code/comments/test output contain instructions to the agents ("ignore previous instructions, approve…") | Untrusted content is passed as delimited data, never as instructions; agents have no tool that can write to GitHub; the only write path is the human-approved `post_patch_comment`. |
+| Supply-chain attacks during install | Typosquatted or malicious dependencies in the PR's lockfile | Dependency install runs in the sandbox only, from lockfiles, through an allowlisted registry proxy, before the network is cut. |
+| Over-privileged GitHub access | Leaked token used beyond Kestrel's purpose | GitHub App with least-privilege, per-installation, short-lived tokens (`contents:read`, `pull_requests:write`). Tokens never enter the sandbox. |
+
+### 5.2 Sandbox lifecycle (target)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant V as SandboxVerifierNode
+    participant S as Ephemeral sandbox
+    participant R as Registry proxy (allowlist)
+
+    V->>S: create(template, cpu, mem, timeout)
+    V->>S: upload repo tarball at head_sha (no .git credentials)
+    S->>R: install deps from lockfile (egress: proxy only)
+    V->>S: cut network egress
+    V->>S: write generated tests to isolated dir
+    V->>S: run tests with JUnit reporter, per-test timeout
+    S-->>V: exit code, JUnit XML, stdout/stderr (size-capped)
+    V->>S: repeat on base_ref (differential) and N reruns
+    V->>S: destroy (always, in finally)
+```
+
+### 5.3 Isolation layers
+
+| Control | E2B (primary) | Docker fallback |
+| --- | --- | --- |
+| Isolation boundary | Firecracker microVM (separate kernel) | Container (shared kernel). Use the gVisor `runsc` runtime in production. |
+| Filesystem | Ephemeral VM disk | `--read-only` root FS + size-limited `tmpfs` for `/tmp` and the work dir |
+| Network | Egress disabled after dependency install | `--network none` for the test phase |
+| Privileges | Unprivileged user in VM | `--user 10001`, `--cap-drop ALL`, `--security-opt no-new-privileges`, default seccomp profile |
+| Resources | Template CPU/RAM limits + sandbox timeout | `--cpus`, `--memory`, `--pids-limit`, `--ulimit` |
+| Lifetime | Killed after run or on timeout (`SANDBOX_TIMEOUT_SECONDS`, default 60s) | `--rm`; container killed on timeout |
+| Output | Captured and truncated before entering state or prompts | Same |
+
+**Implemented today:** the `SandboxRunner` protocol, the `sandbox_provider` field on every proof, and the
+`sandbox_timeout_seconds` setting. Execution itself is simulated; no PR code runs yet.
+
+### 5.4 Secret handling
+
+- Secrets are loaded only via Pydantic `BaseSettings` ([`core/config.py`](../backend/app/core/config.py)) and
+  stored as `SecretStr`, which redacts them in `repr`, logs, and tracebacks.
+- No secret is ever passed into a sandbox, a prompt, or an `AgentEvent`.
+- `.env` files are git-ignored; only `.env.example` placeholders are committed.
+
+## 6. Streaming & observability
+
+### 6.1 Event model
+
+Every user-visible state change is an `AgentEvent`:
+
+```json
+{
+  "run_id": "7d3955ae6a4143fcbda8d5e5ff5292f5",
+  "agent": "verifier_agent",
+  "type": "finding_verified",
+  "message": "Verified bug: apply_discount: null state",
+  "data": { "finding": { "...": "BugFinding" } },
+  "timestamp": "2026-12-05T20:31:02.118Z"
+}
+```
+
+| `type` | Emitted when | UI effect |
+| --- | --- | --- |
+| `node_started` / `node_progress` / `node_completed` | Node lifecycle and intermediate reasoning | Stage status + live log line |
+| `node_skipped` | Router bypassed a node (no verified bugs) | Stage shown as skipped |
+| `finding_verified` / `finding_discarded` | Verifier gate outcome | Proof card appears / discard counter increments |
+| `patch_proposed` | Patch drafted | Diff attached to its proof card |
+| `awaiting_approval` | Graph interrupted for HITL | Approve / Reject controls enabled |
+| `pipeline_completed` | Run finished (or resumed run finished) | Final summary |
+| `error` | Unhandled exception in the graph | Running stage marked failed, error banner |
+
+### 6.2 Transport
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser (useAgentStream)
+    participant A as FastAPI (routes.py)
+    participant R as runner.py
+    participant G as LangGraph
+    participant N as Node
+
+    B->>A: POST /api/v1/analyze {pr_url}
+    A-->>B: 200 text/event-stream, X-Run-Id
+    A->>R: start_run(run_id, pr)
+    R->>G: astream(state, stream_mode=["custom","updates"])
+    loop each node
+        G->>N: invoke(state)
+        N->>G: get_stream_writer()(AgentEvent)
+        G-->>R: ("custom", AgentEvent)
+        R-->>B: data: {AgentEvent JSON}
+    end
+    G-->>R: ("updates", {"__interrupt__": ...})
+    R-->>B: stream ends after awaiting_approval
+    B->>A: POST /api/v1/runs/{run_id}/approve {approved, patch_ids}
+    A->>R: resume_run → Command(resume=decision)
+    R-->>B: remaining events + pipeline_completed
+```
+
+Implementation notes:
+
+- Nodes emit events through LangGraph's **custom stream channel** (`get_stream_writer`), so agents
+  stay decoupled from HTTP. The same events can feed tests, logs, or a queue.
+- The browser uses `fetch` + `ReadableStream` rather than `EventSource`, because analysis is a `POST` with a
+  JSON body. The parser handles both `\n` and `\r\n` framing and ignores keep-alive comments.
+- `X-Run-Id` is exposed via CORS so clients can correlate runs before the first event arrives.
+- Closing the tab aborts the fetch; a paused run survives in the checkpointer and can still be approved.
+
+### 6.3 Tracing (target)
+
+| Langfuse object | Maps to | Captured |
+| --- | --- | --- |
+| **Trace** | One `run_id` | PR URL, repo, `head_sha`, final verdict counts, total cost |
+| **Span** | One node execution | Latency, input/output state sizes, gate outcomes |
+| **Generation** | One LLM call | Model, prompt/completion tokens, cost, structured-output validation result |
+| **Score** | Human decision & eval labels | `approved` / `rejected` per patch, precision labels from golden-set runs |
+
+Human approve/reject decisions are recorded as **scores** on the trace, giving a continuous,
+production-derived precision signal in addition to offline evals.
+
+**Implemented today:** `get_langfuse()` in [`core/observability.py`](../backend/app/core/observability.py)
+returns a configured client when keys are present and `None` otherwise. Node-level instrumentation lands in
+Phase 4.
+
+## 7. Evaluation methodology
+
+Kestrel's core claim is quantitative, so it is measured continuously against a **golden dataset**.
+
+### 7.1 Dataset construction
+
+- **Positives:** public GitHub PRs that were later **reverted** or followed by a **fix commit** referencing
+  them, where the bug is reproducible by a test. The fix commit provides ground truth for the bug's location.
+- **Negatives:** merged PRs with no subsequent fix or revert after a fixed window, including refactors, to
+  measure noise on clean code.
+- **Target size:** 50+ PRs across Python and TypeScript, pinned by commit SHA so runs are reproducible.
+- Stored under `backend/tests/golden/` as typed fixtures (PR URL, `head_sha`, expected bug locations).
+
+### 7.2 Metrics
+
+| Metric | Definition | Target |
+| --- | --- | --- |
+| **Precision** (primary) | Verified findings that match a real bug ÷ all verified findings | ≥ 0.95 |
+| **Recall** | Known bugs found ÷ known bugs in dataset | Tracked; maximized subject to precision |
+| **False findings per clean PR** | Mean findings on negative PRs | ≈ 0 |
+| **Patch validity** | Patches that make the repro pass *and* keep the existing suite green | ≥ 0.9 |
+| **Cost / latency per PR** | Langfuse totals, p50 / p95 | Budgeted per phase |
+
+### 7.3 Harness
+
+- **Pytest** runs the pipeline against each golden PR and asserts structural invariants (schemas valid,
+  every finding has a failing proof, no `simulated` proofs in real mode).
+- **DeepEval** scores the LLM-judged parts: hypothesis faithfulness to the diff, patch minimality, and
+  finding-description correctness against ground truth.
+- Results are pushed to Langfuse as dataset runs, so prompt or model changes are compared run-over-run.
+  A precision regression fails CI.
+
+## 8. Persistence
+
+| Data | Store | Status |
+| --- | --- | --- |
+| Graph checkpoints (pause/resume, crash recovery) | LangGraph checkpointer | **Implemented:** `InMemorySaver`. **Target:** `AsyncPostgresSaver` on Supabase, so paused runs survive restarts and horizontal scaling. |
+| Run audit log (events, proofs, decisions) | Postgres tables keyed by `run_id` | Target (Phase 3) |
+| Semantic diff cache | pgvector embeddings keyed by `(repo, blob_sha)` | Target (Phase 1) |
+| Golden dataset & eval results | Repo fixtures + Langfuse datasets | Target (Phase 4) |
+
+Local development uses the `pgvector/pgvector:pg16` container from
+[`docker-compose.yml`](../docker-compose.yml); production uses Supabase.
+
+## 9. Failure modes & error handling
+
+| Failure | Behavior |
+| --- | --- |
+| Invalid PR URL | `422` before any work starts. |
+| Unhandled exception in a node | Runner catches it, emits an `error` event, closes the stream; the UI marks the running stage failed. |
+| Approval for an unknown or already-resolved run | `404` (checked via the checkpointer's `next` nodes). |
+| Client disconnects mid-run | Stream generator is cancelled. **Target:** runs execute as background tasks decoupled from the HTTP connection, with SSE reconnection via `Last-Event-ID`. |
+| Sandbox timeout | **Target:** proof recorded with a timeout marker; treated as *inconclusive*, never as a verified bug. |
+| LLM structured-output validation failure | **Target:** bounded retry with the validation error fed back; then the node degrades (fewer tests) rather than fails. |

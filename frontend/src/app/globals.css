@@ -1,0 +1,108 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-geist-sans);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  /* Kestrel semantic colors */
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+/*
+ * Dark-first developer theme (Linear / Vercel inspired).
+ * Near-black canvas, hairline borders, a single warm "kestrel amber" accent.
+ * The same palette is applied to :root and .dark so the app is always dark.
+ */
+:root,
+.dark {
+  --radius: 0.5rem;
+
+  --background: oklch(0.13 0.004 270);
+  --foreground: oklch(0.96 0.003 270);
+  --card: oklch(0.165 0.005 270);
+  --card-foreground: oklch(0.96 0.003 270);
+  --popover: oklch(0.165 0.005 270);
+  --popover-foreground: oklch(0.96 0.003 270);
+
+  --primary: oklch(0.96 0.003 270);
+  --primary-foreground: oklch(0.16 0.005 270);
+  --secondary: oklch(0.21 0.006 270);
+  --secondary-foreground: oklch(0.92 0.003 270);
+  --muted: oklch(0.2 0.006 270);
+  --muted-foreground: oklch(0.64 0.01 270);
+  --accent: oklch(0.22 0.007 270);
+  --accent-foreground: oklch(0.96 0.003 270);
+
+  --destructive: oklch(0.68 0.19 24);
+  --border: oklch(1 0 0 / 8%);
+  --input: oklch(1 0 0 / 11%);
+  --ring: oklch(0.8 0.15 72 / 60%);
+
+  --brand: oklch(0.8 0.15 72);
+  --brand-foreground: oklch(0.18 0.03 72);
+  --success: oklch(0.76 0.15 155);
+  --warning: oklch(0.82 0.14 85);
+  --info: oklch(0.72 0.12 250);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "ss01", "cv11";
+  }
+  ::selection {
+    background: oklch(0.8 0.15 72 / 30%);
+  }
+}
+
+@layer utilities {
+  /* Subtle dotted grid used behind the hero */
+  .bg-grid {
+    background-image: radial-gradient(oklch(1 0 0 / 7%) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .text-gradient {
+    background: linear-gradient(180deg, oklch(0.98 0 0) 0%, oklch(0.7 0.01 270) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
