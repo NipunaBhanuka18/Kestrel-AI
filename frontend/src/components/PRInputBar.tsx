@@ -29,7 +29,7 @@ export function PRInputBar({ onSubmit, onDemo, busy = false }: PRInputBarProps) 
     <form onSubmit={handleSubmit} className="w-full" noValidate>
       <div
         className={cn(
-          "flex items-center gap-2 rounded-xl border bg-card/80 p-1.5 pl-3.5 shadow-[0_0_0_1px_oklch(1_0_0/2%),0_8px_30px_-12px_oklch(0_0_0/60%)] backdrop-blur transition-colors",
+          "flex items-center gap-2 rounded-xl border bg-card/80 p-1.5 pl-3.5 shadow-[0_1px_2px_oklch(0_0_0/5%),0_16px_40px_-20px_oklch(0_0_0/28%)] backdrop-blur-md dark:shadow-[0_0_0_1px_oklch(1_0_0/2%),0_8px_30px_-12px_oklch(0_0_0/60%)] transition-colors",
           "focus-within:border-brand/50",
           showError && "border-destructive/60 focus-within:border-destructive/60",
         )}

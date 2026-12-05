@@ -2,7 +2,12 @@ import type { AgentEvent, ApprovalDecision } from "./types";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 
-export const PR_URL_PATTERN = /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/pull\/\d+\/?$/;
+/**
+ * Mirrors `_PR_URL_RE` in backend/app/schemas/pr_schema.py: http(s), optional www., trailing sub-pages
+ * (/files, /commits/<sha>), query strings and fragments. The backend normalizes to the canonical URL.
+ */
+export const PR_URL_PATTERN =
+  /^https?:\/\/(?:www\.)?github\.com\/[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}\/[A-Za-z0-9._-]{1,100}\/pull\/[1-9]\d{0,9}(?:\/[A-Za-z0-9._/-]*)?(?:[?#].*)?$/;
 
 export function isValidPrUrl(url: string): boolean {
   return PR_URL_PATTERN.test(url.trim());

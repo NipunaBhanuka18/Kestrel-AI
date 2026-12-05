@@ -11,7 +11,7 @@
 | Phase | Theme | Status |
 | --- | --- | --- |
 | [0](#phase-0-foundation--scaffolding) | Foundation & scaffolding | ✅ Complete |
-| [1](#phase-1-github-mcp-ingestion--ast-context-engine) | GitHub MCP ingestion & AST context engine | ⏳ Next |
+| [1](#phase-1-github-mcp-ingestion--ast-context-engine) | GitHub MCP ingestion & AST context engine | 🚧 In progress (core implemented) |
 | [2](#phase-2-adversarial-breaker--sandbox-execution-loop) | Adversarial breaker & sandbox execution loop | 🔲 Planned |
 | [3](#phase-3-patch-generation--human-in-the-loop) | Patch generation & human-in-the-loop | 🔲 Planned (HITL core done early) |
 | [4](#phase-4-observability-golden-dataset-evals--cloud-deployment) | Observability, golden-dataset evals & deployment | 🔲 Planned |
@@ -56,25 +56,35 @@ pauses for approval and resumes to completion.
 **Goal:** `ContextAgent` produces a real, token-budgeted `DiffContext` for any public PR.
 
 **Ingestion**
-- [ ] GitHub MCP client session (connect, list tools, typed wrappers) with REST fallback via `httpx`
-- [ ] Fetch PR metadata, changed files, and unified patches; paginate large PRs; handle renames and binary files
-- [ ] Fetch full file contents at `head_sha` and `base_ref` for changed files
-- [ ] Rate-limit handling (secondary limits, `Retry-After`), retries with backoff, typed errors surfaced as `error` events
+- [x] MCP-shaped GitHub tools (`get_pull_request`, `get_pull_request_files`, `get_file_contents`, `get_repository_tree`) with typed results, executed directly over GitHub REST v3 via `httpx`
+- [ ] Live MCP server session transport (connect, list tools) behind the same tool interface
+- [x] Fetch PR metadata, changed files, and unified patches; paginate large PRs; handle renames and binary files
+- [x] Fetch full file contents at `head_sha` (and `base_sha` opt-in) with safe base64 decoding; skip binary and > 250 KB files
+- [x] Rate-limit handling (secondary limits, `Retry-After`), retries with backoff, typed errors surfaced as `error` events
+- [x] Optional `GITHUB_TOKEN` authentication with clean unauthenticated fallback for public repos
 - [ ] GitHub App authentication with least-privilege, short-lived installation tokens
 
 **Context engine**
-- [ ] Python AST analysis: map changed hunks to symbols (functions, methods, classes)
-- [ ] Impact set: definitions, direct callers, and referenced types for each changed symbol
-- [ ] TypeScript support via tree-sitter
-- [ ] Rank and truncate context to a configurable token budget
+- [x] Unified-diff hunk parsing to exact HEAD-side changed line ranges
+- [x] Python AST analysis: map changed lines to the innermost function, method, or class
+- [x] JS/TS structural symbol extraction (functions, arrow/function-expression constants, classes, methods)
+- [ ] JS/TS parsing via tree-sitter (replaces the heuristic scanner)
+- [x] Related files from the repo tree: tests, imported modules, and content-verified callers (up to 5)
+- [ ] Referenced-type resolution for modified symbols
+- [x] Rank related context and cap it to a configurable character budget
 
 **Memory**
-- [ ] Supabase schema migrations (`runs`, `run_events`, `diff_embeddings`)
-- [ ] Semantic diff cache: pgvector embeddings keyed by `(repo, blob_sha)`, reused across pushes to the same PR
-- [ ] Persist run metadata and events for the audit log
+- [x] Migration `001_init_kestrel.sql`: `pr_diff_cache` (with `vector(1536)` + HNSW index) and `audit_runs`, RLS enabled
+- [x] Diff cache keyed by `(repo, PR, head_sha)`: in-memory TTL tier plus Supabase tier, degrading gracefully
+- [ ] Semantic diff cache: generate embeddings and serve near-duplicate hits from pgvector
+- [ ] Persist run metadata and events to `audit_runs`
 
 **Exit criteria:** for 10 sampled public PRs, `DiffContext` contains every changed symbol and its direct callers
 within budget; a second run on an unchanged PR is served from the cache.
+
+**Progress:** cache reuse is covered by tests. Live ingestion has been verified on 2 public PRs
+(`vercel/swr#4318`, TypeScript; `pallets/click#3921`, Python, 10 files) plus a not-found PR; the 10-PR sample
+is still pending.
 
 ---
 

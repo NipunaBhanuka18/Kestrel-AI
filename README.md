@@ -20,10 +20,11 @@
 ---
 
 > [!NOTE]
-> **Project status: Phase 0 complete.** The full pipeline (multi-agent graph, live SSE streaming, conditional
-> routing, and human-in-the-loop approval) runs end to end today with **simulated** agents and a **simulated**
-> sandbox, so no API keys are needed. Real GitHub ingestion, LLM test generation, and E2B execution land in
-> Phases 1–3. See the [Roadmap](./docs/ROADMAP.md).
+> **Project status: Phase 0 complete, Phase 1 core implemented.** The context agent ingests **real GitHub
+> pull requests** (metadata, diffs, file contents), resolves the modified functions and classes with static
+> analysis, and gathers related tests, imports, and callers, with no API keys required for public repos. The
+> breaker, verifier, and patch agents and the sandbox are still **simulated**; LLM test generation and E2B
+> execution land in Phases 2–3. See the [Roadmap](./docs/ROADMAP.md).
 
 ## The problem
 
@@ -127,7 +128,7 @@ optionally Docker.
 
 ```bash
 git clone <your-fork-url> kestrel-ai && cd kestrel-ai
-cp backend/.env.example backend/.env           # every key is optional while agents are simulated
+cp backend/.env.example backend/.env           # all keys optional; GITHUB_TOKEN raises the GitHub rate limit
 cp frontend/.env.example frontend/.env.local   # NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 
@@ -191,9 +192,10 @@ kestrel-ai/
 │   │   ├── api/               # FastAPI routes & SSE endpoints
 │   │   ├── agents/            # LangGraph nodes
 │   │   ├── graph/             # State, workflow, stream runner
-│   │   ├── tools/             # GitHub MCP client, sandbox runner
+│   │   ├── tools/             # GitHub ingestion, AST impact analyzer, sandbox runner
 │   │   ├── schemas/           # Pydantic v2 models
-│   │   └── core/              # Settings, Langfuse, Supabase
+│   │   └── core/              # Settings, diff cache, Langfuse, Supabase
+│   ├── migrations/            # Postgres + pgvector schema
 │   └── tests/
 └── frontend/src/
     ├── app/                   # App Router pages
@@ -206,7 +208,7 @@ kestrel-ai/
 | Phase | Milestone | Status |
 | --- | --- | --- |
 | **0** | Foundation & scaffolding: monorepo, typed schemas, LangGraph wiring, SSE streaming, dark-mode UI | ✅ Complete |
-| **1** | GitHub MCP ingestion & AST context engine, semantic diff cache (pgvector) | ⏳ Next |
+| **1** | GitHub MCP ingestion & AST context engine, semantic diff cache (pgvector) | 🚧 In progress (core implemented) |
 | **2** | Adversarial breaker & sandbox execution loop, false-positive filtering | 🔲 Planned |
 | **3** | Patch generation, durable HITL, one-click GitHub review posting | 🔲 Planned |
 | **4** | Langfuse tracing, 50+ PR golden-dataset evals, cloud deployment | 🔲 Planned |

@@ -24,6 +24,89 @@ export interface AgentEvent {
   timestamp: string;
 }
 
+// --- Context (Phase 1) -------------------------------------------------------
+
+export type Language = "python" | "javascript" | "typescript" | "other";
+export type FileStatus = "added" | "modified" | "removed" | "renamed" | "copied" | "changed" | "unchanged";
+
+export interface LineRange {
+  start: number;
+  end: number;
+}
+
+export interface ChangedFile {
+  path: string;
+  previous_path: string | null;
+  status: FileStatus;
+  language: Language;
+  additions: number;
+  deletions: number;
+  patch: string;
+  raw_url: string | null;
+  changed_lines: LineRange[];
+  full_content: string | null;
+  base_content: string | null;
+  content_skipped_reason: string | null;
+}
+
+export interface ModifiedSymbol {
+  file_path: string;
+  name: string;
+  qualified_name: string;
+  kind: "function" | "method" | "class";
+  start_line: number;
+  end_line: number;
+  changed_lines: LineRange[];
+}
+
+export type RelatedReason = "test" | "imported_module" | "caller";
+
+export interface RelatedFile {
+  path: string;
+  reason: RelatedReason;
+  language: Language;
+  referenced_symbols: string[];
+  content: string;
+  truncated: boolean;
+}
+
+export interface DiffContext {
+  owner: string;
+  repo: string;
+  number: number;
+  title: string;
+  body: string | null;
+  state: string;
+  author: string;
+  base_ref: string;
+  base_sha: string;
+  head_ref: string;
+  head_sha: string;
+  language: Language;
+  files: ChangedFile[];
+  modified_symbols: ModifiedSymbol[];
+  related_files: RelatedFile[];
+}
+
+/** `data` payload of the context_agent `node_completed` event. */
+export interface ContextCompletedData {
+  title: string;
+  author: string;
+  language: Language;
+  head_sha: string;
+  files: string[];
+  modified_symbols: string[]; // "path::Qualified.name"
+  related_files: { path: string; reason: RelatedReason }[];
+}
+
+/** `data` payload of `error` events (e.g. GitHub not found / rate limited). */
+export interface ErrorEventData {
+  error_type?: string;
+  status_code?: number | null;
+}
+
+// --- Findings --------------------------------------------------------------
+
 export type TestCategory = "edge_case" | "null_state" | "type_mismatch" | "logic_flaw" | "concurrency";
 export type Severity = "low" | "medium" | "high" | "critical";
 export type PatchStatus = "pending_approval" | "approved" | "rejected" | "posted";

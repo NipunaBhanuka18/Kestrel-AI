@@ -5,6 +5,7 @@ import { ArrowRight, Bug, CircleX, FlaskConical, RotateCcw, ShieldCheck, Swords,
 
 import { AgentPipelineVisualizer } from "@/components/AgentPipelineVisualizer";
 import { PRInputBar } from "@/components/PRInputBar";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { VerifiedProofCard } from "@/components/VerifiedProofCard";
 import { Button } from "@/components/ui/button";
 import { DEMO_PR_URL } from "@/lib/demoStream";
@@ -18,12 +19,10 @@ export default function Home() {
 
   return (
     <div className="relative min-h-dvh overflow-x-hidden">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] bg-grid [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_70%)]" />
-      <div className="pointer-events-none absolute left-1/2 top-[-180px] h-[360px] w-[720px] -translate-x-1/2 rounded-full bg-brand/10 blur-3xl" />
 
       <SiteHeader />
 
-      <main className="relative mx-auto w-full max-w-5xl px-5 pb-24">
+      <main className="relative mx-auto w-full max-w-6xl px-5 pb-24">
         <section className="pt-16 pb-10 text-center sm:pt-24">
           <a
             href="#how"
@@ -47,16 +46,26 @@ export default function Home() {
 
         <section className="space-y-4" aria-live="polite">
           <RunHeader state={state} onReset={reset} />
-          <AgentPipelineVisualizer stages={state.stages} events={state.events} />
+          {/* Remount per run so node selection and wire animations start fresh. */}
+          <AgentPipelineVisualizer
+            key={state.runId ?? "idle"}
+            stages={state.stages}
+            events={state.events}
+            discarded={state.discarded}
+          />
 
           {state.status === "error" && (
             <div className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">
               <CircleX className="mt-0.5 size-4 shrink-0 text-destructive" />
               <div>
-                <div className="font-medium text-destructive">Pipeline failed</div>
+                <div className="font-medium text-destructive">
+                  {state.errorKind === "connection" ? "Could not reach the Kestrel backend" : "Pipeline stopped"}
+                </div>
                 <div className="mt-0.5 text-muted-foreground">
                   {state.error}
-                  {state.mode === "live" && " — is the backend running on NEXT_PUBLIC_API_URL? Try the demo PR to preview offline."}
+                  {state.errorKind === "connection" &&
+                    state.mode === "live" &&
+                    " — is the backend running on NEXT_PUBLIC_API_URL? Try the demo PR to preview offline."}
                 </div>
               </div>
             </div>
@@ -119,8 +128,8 @@ export default function Home() {
 
 function SiteHeader() {
   return (
-    <header className="relative z-10 border-b border-border/60 bg-background/60 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-5xl items-center gap-6 px-5">
+    <header className="sticky top-0 z-20 border-b border-border/70 bg-background/70 backdrop-blur-md">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-5">
         <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
           <KestrelMark />
           Kestrel
@@ -129,9 +138,12 @@ function SiteHeader() {
           <Link href="/" className="text-foreground">Analyzer</Link>
           <span className="cursor-not-allowed opacity-60" title="Coming soon">Audit History</span>
         </nav>
-        <span className="ml-auto rounded-full border px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
-          v0.1 · preview
-        </span>
+        <div className="ml-auto flex items-center gap-3">
+          <span className="hidden rounded-full border bg-card/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground sm:inline">
+            v0.2 · phase 1
+          </span>
+          <ThemeToggle />
+        </div>
       </div>
     </header>
   );

@@ -25,3 +25,6 @@ class KestrelGraphState(BaseModel):
     verified_bugs: list[BugFinding] = Field(default_factory=list)
     patches: list[PatchProposal] = Field(default_factory=list)
     approved: bool | None = None
+    error: str | None = Field(
+        default=None, description="User-facing reason the run stopped early (e.g. PR not found)."
+    )

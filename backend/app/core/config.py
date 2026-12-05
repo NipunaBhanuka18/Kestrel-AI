@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,6 +31,17 @@ class Settings(BaseSettings):
     # --- GitHub ---
     github_token: SecretStr | None = None
     github_api_url: str = "https://api.github.com"
+    github_request_timeout_seconds: float = Field(default=20.0, gt=0)
+    github_max_retries: int = Field(default=2, ge=0)
+    github_max_file_bytes: int = Field(default=250 * 1024, gt=0)  # skip larger files
+    github_max_content_files: int = Field(default=25, gt=0)  # changed files whose content we fetch
+    github_fetch_concurrency: int = Field(default=6, gt=0)
+
+    # --- Impact context ---
+    context_max_related_files: int = Field(default=5, ge=0)
+    context_related_char_budget: int = Field(default=60_000, gt=0)  # total chars across related files
+    diff_cache_ttl_seconds: int = Field(default=3600, gt=0)
+    diff_cache_max_entries: int = Field(default=256, gt=0)
 
     # --- Sandbox ---
     e2b_api_key: SecretStr | None = None
@@ -45,6 +56,25 @@ class Settings(BaseSettings):
     langfuse_public_key: SecretStr | None = None
     langfuse_secret_key: SecretStr | None = None
     langfuse_host: str = "https://cloud.langfuse.com"
+
+    @field_validator(
+        "openai_api_key",
+        "anthropic_api_key",
+        "github_token",
+        "e2b_api_key",
+        "supabase_url",
+        "supabase_service_key",
+        "database_url",
+        "langfuse_public_key",
+        "langfuse_secret_key",
+        mode="before",
+    )
+    @classmethod
+    def _blank_is_unset(cls, v: object) -> object:
+        """`KEY=` lines copied from .env.example must mean "not configured", not an empty secret."""
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
 
     @property
     def langfuse_enabled(self) -> bool:
