@@ -90,6 +90,35 @@ Milestone phases (canonical definitions live in `docs/ROADMAP.md`):
 | 3 | Patch generation & human-in-the-loop (durable checkpoints, GitHub review posting) |
 | 4 | Observability, golden-dataset evals (50+ PRs, precision/recall) & cloud deployment |
 
+## Git & Pull Request Workflow
+
+These rules are mandatory for every task in this repository.
+
+1. **No co-author attribution.** Never add `Co-Authored-By:` trailers (or any other AI attribution) to commit
+   messages. Every commit is authored solely by the repository owner, `NipunaBhanuka18`, using the local git
+   identity. Do not pass `--author` or change `user.name` / `user.email`.
+2. **Never push directly to `main`.** `main` changes only through pull requests merged by the owner. Never commit
+   on `main`, push to `main`, force-push `main`, or merge into `main` locally.
+3. **One feature branch per unit of work.** For every new feature, fix, roadmap phase, or docs change, start from
+   an up-to-date `main` and create a descriptive branch:
+   ```bash
+   git switch main && git pull --ff-only origin main
+   git switch -c <type>/<short-description>
+   ```
+   Branch prefixes follow Conventional Commit types: `feat/`, `fix/`, `chore/`, `docs/`, `refactor/`, `test/`,
+   `ci/`. Examples: `feat/phase-1-github-ingestion`, `fix/sse-reconnect`, `docs/architecture-sandbox-model`.
+4. **Conventional commits.** Commit messages use `<type>(<optional scope>): <imperative summary>`, e.g.
+   `feat(agents): add LLM-backed breaker agent`. Keep commits focused; run the relevant checks
+   (`uv run pytest`, `npx tsc --noEmit`, `npm run lint`, `npm run build`) before committing.
+5. **Open a PR, then stop.** Push the branch (`git push -u origin <branch>`) and open a pull request against
+   `main` with `gh pr create --base main`. The PR body must contain:
+   - a **Summary** of what changed and why,
+   - a **Checklist** of the changes and verification steps (tests/typecheck/build results),
+   - links to any `docs/ROADMAP.md` tasks it completes.
+
+   Then **stop**: report the PR URL and let the owner review and merge it on GitHub. Never merge, approve, or
+   enable auto-merge on a PR yourself.
+
 ## Common Commands
 
 ```bash
