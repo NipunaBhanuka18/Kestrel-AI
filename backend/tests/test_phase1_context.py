@@ -569,7 +569,11 @@ async def test_context_agent_uses_diff_cache_on_rerun(fake_github: FakeGitHub) -
     first_count = len(fake_github.requests)
     events = await _run()
     second = fake_github.paths()[first_count:]
-    assert second == [f"/repos/{OWNER}/{REPO}/pulls/{NUMBER}"]  # only metadata (to learn head_sha)
+    # Context phase on a cache hit: only metadata (to learn head_sha); no file list, contents, or tree.
+    assert second[0] == f"/repos/{OWNER}/{REPO}/pulls/{NUMBER}"
+    assert not any(p.endswith("/files") or "/git/trees/" in p for p in second)
+    assert not any(p.endswith("/contents/billing/discounts.py") and "ref=" + HEAD_SHA in str(r.url)
+                   for p, r in zip(second, fake_github.requests[first_count:], strict=True))
     assert any("Diff cache hit (memory)" in e.message for e in events)
 
 

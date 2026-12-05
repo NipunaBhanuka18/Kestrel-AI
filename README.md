@@ -2,7 +2,7 @@
 
 # Kestrel-AI
 
-### Deterministic, Zero-Hallucination PR Verification powered by Multi-Agent LangGraph & Sandboxed Execution
+### Evidence-Driven PR Verification powered by Multi-Agent LangGraph & Sandboxed Execution
 
 **Kestrel attacks your pull request, runs the attack in a sandbox, and only reports bugs it can prove.**
 
@@ -20,11 +20,11 @@
 ---
 
 > [!NOTE]
-> **Project status: Phase 0 complete, Phase 1 core implemented.** The context agent ingests **real GitHub
-> pull requests** (metadata, diffs, file contents), resolves the modified functions and classes with static
-> analysis, and gathers related tests, imports, and callers, with no API keys required for public repos. The
-> breaker, verifier, and patch agents and the sandbox are still **simulated**; LLM test generation and E2B
-> execution land in Phases 2–3. See the [Roadmap](./docs/ROADMAP.md).
+> **Project status: Phases 1 and 2 core implemented.** Kestrel now runs end to end on **real pull requests**:
+> GitHub ingestion with static impact analysis, adversarial test generation by **Google Gemini**, and execution
+> in **E2B Cloud MicroVMs** behind the zero-false-positive filter (passing, broken, flaky, and pre-existing
+> failures are discarded). Automated patch generation lands in Phase 3; until then the patch stage shows an
+> explicit placeholder. See the [Roadmap](./docs/ROADMAP.md).
 
 ## The problem
 
@@ -44,8 +44,16 @@ Kestrel replaces *"this might be a bug"* with *"here is the failing test."*
 | **Noise on clean PRs** | Comments on everything | Silent unless something actually breaks |
 | **Fixes** | Prose suggestions | Minimal diff patch, re-verified, posted only after human approval |
 
-**The proof loop:** *write an adversarial test* → *execute it in an isolated sandbox* → *surface only verified
-failures.*
+**The proof loop:** *write an adversarial test* → *execute it in an isolated sandbox* → *surface only failures
+that survive verification.* A failing test is not automatically a bug, so before anything is reported Kestrel
+separates real PR bugs from everything that merely looks like one:
+
+| Check | Separates a real PR bug from… |
+| --- | --- |
+| **Failure classification** | **Test errors.** Syntax/import errors and exceptions raised by the generated test itself are discarded; only a failed assertion or a crash inside product code counts. |
+| **Deterministic re-run** | **Flakiness.** The same failure signature must reproduce on every re-run. |
+| **Base-branch check** | **Pre-existing failures.** A test that fails identically on the PR's base branch is not blamed on the PR. |
+| **Diff-line mapping** *(planned)* | **Unrelated failures.** Failing stack frames must touch the lines this PR changed. |
 
 ## System architecture
 
@@ -69,13 +77,12 @@ flowchart LR
 
 | Stage | What it does | Contract |
 | --- | --- | --- |
-| **Context & Impact Agent** | Pulls the diff, metadata, and the changed symbols' callers and types through GitHub MCP. | `PRInput` → `DiffContext` |
+| **Context & Impact Agent** | Pulls the diff and metadata, resolves the modified functions and classes, and gathers related tests, imports, and callers. | `PRInput` → `DiffContext` |
 | **Adversarial Breaker** | Writes concrete, runnable tests aimed at null states, type mismatches, boundary values, and logic flaws in the changed code. | `DiffContext` → `AdversarialTestCase[]` |
-| **Sandbox Verifier** | Runs each test against the PR head in an ephemeral sandbox. **Passing tests are discarded.** Failures are classified, mapped to the diff, checked against the base branch, and re-run for determinism. | → `VerificationProof[]`, `BugFinding[]` |
+| **Sandbox Verifier** | Runs each test against the PR head in an ephemeral E2B microVM. **Passing tests are discarded.** Failures are classified, re-run for determinism, and checked against the base branch. | → `VerificationProof[]`, `BugFinding[]` |
 | **Patch Generator** | Drafts a minimal fix per verified bug, then **pauses the graph** until a human approves. | `BugFinding[]` → `PatchProposal[]` |
 
-Every node transition is streamed to the browser over Server-Sent Events, so you watch each agent reason in
-real time. Deep dive: node contracts, the false-positive filter, and the sandbox security model are in
+Every workflow node emits structured progress events over Server-Sent Events, showing the current stage, verification status, and available evidence. Deep dive: node contracts, the false-positive filter, and the sandbox security model are in
 [**docs/ARCHITECTURE.md**](./docs/ARCHITECTURE.md).
 
 ## Core AI engineering pillars
@@ -108,16 +115,17 @@ cannot be constructed from a passing test.
 | Category | Technology | Role |
 | --- | --- | --- |
 | **Orchestration** | LangGraph · LangChain Core | Stateful multi-agent graph, checkpointing, interrupts |
+| | Google Gemini (`gemini-3.6-flash`, 1M+ token context) | Adversarial test generation with structured output |
 | | Pydantic v2 | Typed state, structured LLM outputs, API contracts |
 | | FastAPI · sse-starlette | Async API, Server-Sent Events streaming |
-| **Execution & Protocol** | E2B (Docker fallback) | Ephemeral, isolated test execution |
+| **Execution & Protocol** | E2B Cloud MicroVMs (Docker fallback planned) | Ephemeral, isolated test execution |
 | | Model Context Protocol | Standardized GitHub repo and PR traversal |
 | | httpx | Async HTTP for GitHub REST fallback |
 | **Memory & Observability** | Supabase (Postgres + pgvector) | Checkpoints, audit log, semantic diff cache |
 | | Langfuse | Traces, token cost, latency, human-feedback scores |
 | | DeepEval · Pytest | Golden-dataset benchmarks and regression tests |
 | **Frontend** | Next.js 15 (App Router) · React 19 · TypeScript | Live PR analyzer UI |
-| | Tailwind CSS v4 · shadcn/ui · Lucide | Dark, developer-first design system |
+| | Tailwind CSS v4 · shadcn/ui · Lucide | Light-first design system with dark mode toggle & interactive node-to-node pipeline visualizer |
 
 ## Quickstart
 
@@ -127,8 +135,8 @@ optionally Docker.
 **1. Configure environment**
 
 ```bash
-git clone <your-fork-url> kestrel-ai && cd kestrel-ai
-cp backend/.env.example backend/.env           # all keys optional; GITHUB_TOKEN raises the GitHub rate limit
+git clone https://github.com/NipunaBhanuka18/Kestrel-AI.git kestrel-ai && cd kestrel-ai
+cp backend/.env.example backend/.env           # set GEMINI_API_KEY + E2B_API_KEY; GITHUB_TOKEN is optional
 cp frontend/.env.example frontend/.env.local   # NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 
@@ -199,7 +207,8 @@ kestrel-ai/
 │   └── tests/
 └── frontend/src/
     ├── app/                   # App Router pages
-    ├── components/            # PRInputBar, AgentPipelineVisualizer, VerifiedProofCard
+    ├── components/            # PRInputBar, AgentPipelineVisualizer, VerifiedProofCard,
+    │                          # ThemeToggle, AmbientBackground
     └── lib/                   # useAgentStream hook, SSE client, types
 ```
 
@@ -209,7 +218,7 @@ kestrel-ai/
 | --- | --- | --- |
 | **0** | Foundation & scaffolding: monorepo, typed schemas, LangGraph wiring, SSE streaming, dark-mode UI | ✅ Complete |
 | **1** | GitHub MCP ingestion & AST context engine, semantic diff cache (pgvector) | 🚧 In progress (core implemented) |
-| **2** | Adversarial breaker & sandbox execution loop, false-positive filtering | 🔲 Planned |
+| **2** | Adversarial breaker & sandbox execution loop, false-positive filtering | 🚧 In progress (core implemented) |
 | **3** | Patch generation, durable HITL, one-click GitHub review posting | 🔲 Planned |
 | **4** | Langfuse tracing, 50+ PR golden-dataset evals, cloud deployment | 🔲 Planned |
 

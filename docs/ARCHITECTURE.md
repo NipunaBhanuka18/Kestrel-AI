@@ -4,10 +4,10 @@
 > [README](../README.md); for delivery milestones see the [Roadmap](./ROADMAP.md).
 
 **Reading this document:** every section separates **Implemented** (in the codebase today) from **Target**
-(the design to build toward). **Phase 1 is implemented:** `ContextAgent` ingests real pull requests from
-GitHub, resolves modified symbols with static analysis, gathers related files, and caches the result. The
-breaker, verifier, and patch agents still run simulated logic; real LLM and E2B integrations land in
-Phases 2–3.
+(the design to build toward). **Phases 1 and 2 are implemented:** `ContextAgent` ingests real pull requests
+from GitHub and builds impact context; `BreakerAgent` uses **Google Gemini** to write adversarial tests; the
+`SandboxVerifierNode` executes them in **E2B Cloud MicroVMs** behind the zero-false-positive filter. The
+`PatchAgent` still emits an explicit placeholder until Phase 3.
 
 ## Contents
 
@@ -53,7 +53,7 @@ flowchart LR
     subgraph External["External services"]
         GH["GitHub<br/>MCP / REST"]
         SBX["E2B sandbox<br/>Docker fallback"]
-        LLM["LLM providers"]
+        LLM["Google Gemini<br/>(structured output)"]
         DB[("Supabase<br/>Postgres + pgvector")]
         LF["Langfuse"]
     end
@@ -77,7 +77,9 @@ flowchart LR
 | GitHub ingestion | [`backend/app/tools/github_mcp.py`](../backend/app/tools/github_mcp.py) | MCP-shaped tools over the GitHub REST API: PR metadata, changed files, file contents, repo tree. Domain errors, retries, rate-limit handling. |
 | Impact analyzer | [`backend/app/tools/ast_analyzer.py`](../backend/app/tools/ast_analyzer.py) | Diff hunks → changed lines → modified symbols (Python `ast`, JS/TS structural scan) → related tests, imports, and callers. |
 | Diff cache | [`backend/app/core/cache.py`](../backend/app/core/cache.py) | Two-tier cache (in-memory TTL + Supabase) for `DiffContext`, keyed by head SHA. |
-| Sandbox | [`backend/app/tools/sandbox_runner.py`](../backend/app/tools/sandbox_runner.py) | `SandboxRunner` protocol with a simulated implementation (real E2B in Phase 2). |
+| LLM | [`backend/app/tools/llm.py`](../backend/app/tools/llm.py) | Provider-agnostic `BreakerLLM` protocol; Gemini implementation with JSON-schema structured output and Langfuse tracing. |
+| Sandbox | [`backend/app/tools/sandbox_runner.py`](../backend/app/tools/sandbox_runner.py) | `E2BSandboxRunner`: one ephemeral E2B microVM per run, repo snapshot upload, HEAD and BASE workspaces, timeouts, guaranteed teardown. |
+| Failure classifier | [`backend/app/tools/failure_classifier.py`](../backend/app/tools/failure_classifier.py) | Pure parser of pytest / Node output: `passed`, `assertion`, `crash`, `harness_error`, `timeout`. |
 | Frontend hook | [`frontend/src/lib/useAgentStream.ts`](../frontend/src/lib/useAgentStream.ts) | Reducer that folds `AgentEvent`s into UI state (stages, findings, patches). |
 
 ## 3. State machine & node contracts
@@ -179,19 +181,20 @@ flowchart LR
 | | |
 | --- | --- |
 | **Input** | `diff_context: DiffContext` |
-| **Output** | `test_cases: list[AdversarialTestCase]`. Each has `target_file`, `target_symbol`, `category` (`edge_case`, `null_state`, `type_mismatch`, `logic_flaw`, `concurrency`), a falsifiable `hypothesis`, and self-contained `test_code`. |
-| **Implemented** | Returns three fixed test cases. |
-| **Target** | LLM call with **structured output** bound to `AdversarialTestCase`. Prompt contains only diff + impact context, never repository-wide instructions. Each test must target a changed symbol, contain one behavioral claim, and state the oracle it relies on (crash, type contract, documented behavior, invariant). Output is linted/parsed before it reaches the sandbox. |
+| **Output** | `test_cases: list[AdversarialTestCase]` (1–`BREAKER_MAX_TESTS`, default 5). Each has `title`, `target_file`, `target_symbol`, `category` (`edge_case`, `null_state`, `type_mismatch`, `logic_flaw`, `concurrency`), `severity`, a falsifiable `hypothesis`, `test_filename`, self-contained `test_code`, `setup_commands`, and `run_command`. On failure: `error: str`. |
+| **Implemented** | One **Gemini** call (`GEMINI_MODEL`, default `gemini-3.6-flash`) with JSON-schema structured output bound to `BreakerPlan`; the reply is validated by Pydantic, and if the provider-side parse fails, the raw text is validated strictly as JSON (anything else is rejected). The prompt contains the PR metadata, modified symbols, unified diffs, full HEAD contents of changed files, and related files, in that priority order within `BREAKER_PROMPT_CHAR_BUDGET`, wrapped in `<pull_request>` tags declared as untrusted data. Docs-only PRs skip the LLM entirely. Telemetry: prompt size, a heartbeat every 4 s while the model reasons, the model's analysis, token usage, and one event per hypothesis. Missing key → clear `error` event and the run ends. |
+| **Normalization** | LLM output is untrusted: tests targeting files outside the PR's changed code are dropped; `test_filename` must be a safe repo-root name with the right extension (else replaced); `run_command` is **replaced** by Kestrel's canonical command so output stays parseable (`python -m pytest -q --tb=native --noconftest …`, `node <file>`, or `tsx <file>`); `setup_commands` pass an allow-list (`pip install` / `npm install` of package names only). |
+| **Target** | Static pre-check that the test parses and calls `target_symbol`; oracle labeling (crash / contract / invariant / behavioral) per test; a bounded `verifier → breaker` refinement cycle for harness errors. |
 
 #### SandboxVerifierNode: [`agents/verifier_agent.py`](../backend/app/agents/verifier_agent.py)
 
 | | |
 | --- | --- |
 | **Input** | `test_cases`, `diff_context` |
-| **Output** | `proofs: list[VerificationProof]` (one per test: `passed`, `exit_code`, `stdout`, `stderr`, `duration_ms`, `sandbox_provider`) and `verified_bugs: list[BugFinding]`. |
-| **Rule** | **A test that passes is discarded.** Only failing tests can become `BugFinding`s. |
-| **Implemented** | Runs all tests concurrently via `SandboxRunner.run_test` (`asyncio.gather`). The simulated runner fails `null_state` and `logic_flaw` tests and passes the rest. Passing tests emit `finding_discarded`; failing ones emit `finding_verified`. |
-| **Target** | Real execution in E2B (Docker fallback) with the multi-stage filter described in [§4](#4-the-zero-false-positive-guarantee). |
+| **Output** | `proofs: list[VerificationProof]` (`passed`, `exit_code`, `stdout`, `stderr`, `duration_ms`, `sandbox_provider`, `command`, `failure_kind`, `exception_type`, `failure_signature`, `deterministic`, `reruns`, `base_result`) and `verified_bugs: list[BugFinding]`. On failure: `error: str`. |
+| **Rule** | **A test that passes is discarded.** Only `assertion` and `crash` verdicts can become `BugFinding`s; the schema rejects anything else. |
+| **Implemented** | One E2B microVM per run (§5.2). Runtime tooling (pytest, tsx) and allow-listed setup commands are installed once; tests then run **sequentially** through the filter in §4.2, emitting `finding_discarded` (with `reason`) or `finding_verified` (with the full proof). Missing `E2B_API_KEY` → clear `error` event; results are never simulated. |
+| **Target** | Semantic diff filter (failing frames must touch changed hunks), Docker fallback runner, and parallel execution. |
 
 #### PatchAgent + HITL gate: [`agents/patch_agent.py`](../backend/app/agents/patch_agent.py)
 
@@ -236,35 +239,38 @@ It does **not** by itself prove the test's *expectation* is what the author inte
 problem). Kestrel addresses that with oracle grading ([§4.3](#43-the-oracle-problem)) and measures it
 directly with precision in evaluation ([§7](#7-evaluation-methodology)).
 
-### 4.2 The filter pipeline (target)
+### 4.2 The filter pipeline
 
-Each candidate passes through progressively stricter gates. Failing any gate discards it with a recorded reason.
+Each candidate passes through progressively stricter gates. Failing any gate discards it with a recorded
+`reason` (streamed as a `finding_discarded` event). Dashed gates are not implemented yet.
 
 ```mermaid
 flowchart TD
-    T["Generated test case"] --> G0{"Static check:<br/>parses, imports target symbol,<br/>single assertion focus"}
-    G0 -- fail --> X0["Discard: malformed"]
-    G0 -- ok --> G1{"Run on HEAD:<br/>exit code"}
-    G1 -- "exit 0 (passes)" --> X1["Discard: hypothesis rejected"]
-    G1 -- "non-zero" --> G2{"Classify failure:<br/>parse JUnit XML + traceback"}
-    G2 -- "collection / import / syntax error<br/>or error raised in test code" --> X2["Discard: harness error<br/>(may loop back to Breaker)"]
-    G2 -- "assertion or exception<br/>raised in product code" --> G3{"Semantic diff filter:<br/>failing frames overlap changed hunks<br/>or their direct callees"}
-    G3 -- no --> X3["Discard: pre-existing or unrelated"]
-    G3 -- yes --> G4{"Differential run on BASE"}
-    G4 -- "also fails, same signature" --> X4["Reclassify: pre-existing bug<br/>(reported separately, not blamed on PR)"]
-    G4 -- "passes or N/A (new code)" --> G5{"Determinism:<br/>re-run N times on HEAD"}
-    G5 -- "inconsistent" --> X5["Discard: flaky"]
-    G5 -- "fails N/N, same signature" --> V["Verified BugFinding<br/>+ VerificationProof"]
+    T["Generated test case<br/>(normalized)"] -.-> G0{"Static check (target):<br/>parses, calls target symbol"}
+    T --> G1{"Run on HEAD<br/>(E2B microVM)"}
+    G0 -.-> G1
+    G1 -- "exit 0" --> X1["Discard: hypothesis disproven"]
+    G1 -- "timeout" --> X6["Discard: timed out (inconclusive)"]
+    G1 -- "non-zero" --> G2{"Classify failure:<br/>exit code + traceback / stack"}
+    G2 -- "syntax / import / collection error,<br/>or exception raised in the test itself" --> X2["Discard: broken test"]
+    G2 -- "assertion failed, or exception<br/>raised in product code" --> G5{"Determinism:<br/>re-run, same signature?"}
+    G5 -- "no" --> X5["Discard: flaky"]
+    G5 -- "yes" --> G4{"Same test on BASE<br/>(target file existed)"}
+    G4 -- "fails identically" --> X4["Discard: pre-existing<br/>(not introduced by this PR)"]
+    G4 -- "passes / differs / N/A" --> G3{"Semantic diff filter (target):<br/>frames touch changed hunks"}
+    G3 --> V["Verified BugFinding<br/>+ VerificationProof"]
+    classDef target stroke-dasharray: 5 4
+    class G0,G3 target
 ```
 
-| Gate | Mechanism | False positive it removes |
-| --- | --- | --- |
-| **Static check** | AST parse; verify the test imports and calls `target_symbol`. | Tests that don't exercise the change at all. |
-| **Exit code** | Run under pytest/jest with structured reporters (JUnit XML). Pass → discard. | The LLM's hypothesis was simply wrong. |
-| **Failure classification** | Parse the reporter output and traceback. Distinguish *failures* (assertion/exception from product code) from *errors* (collection, `ImportError`, `SyntaxError`, `NameError`/fixture errors raised in test code). | Broken generated tests that "fail" for reasons unrelated to the PR. |
-| **Semantic diff filter** | Map traceback frames to `(file, line)` and intersect with the PR's changed hunks plus the impact set from ContextAgent. | Failures in untouched code, environment issues, third-party library bugs. |
-| **Differential base run** | Execute the same test against `base_ref`. If it fails identically there, the PR didn't introduce it. | Blaming the PR for pre-existing bugs. |
-| **Determinism check** | Re-run N times (default 3) with fixed seeds; require an identical failure signature `(exception type, top product frame)`. | Flaky, timing- or order-dependent failures. |
+| Gate | Status | Mechanism | False positive it removes |
+| --- | --- | --- | --- |
+| **Static check** | Target | AST parse; verify the test calls `target_symbol`. | Tests that don't exercise the change. |
+| **Exit code** | **Implemented** | Canonical runner command per language. Exit 0 → discard. | The LLM's hypothesis was simply wrong. |
+| **Failure classification** | **Implemented** | [`failure_classifier.py`](../backend/app/tools/failure_classifier.py) parses pytest native tracebacks and Node error stacks. `ImportError`/`SyntaxError`/module-not-found, pytest exit codes 2–5, fixture errors, and any exception whose innermost repository frame is the **test file** are harness errors. `AssertionError` / `pytest.fail` / `DID NOT RAISE` → `assertion`; an exception whose innermost repository frame is **product code** → `crash`. | Broken generated tests that "fail" for reasons unrelated to the PR. |
+| **Determinism check** | **Implemented** | Re-run `VERIFIER_DETERMINISM_RERUNS` times (default 1) with `PYTHONHASHSEED=0`, `TZ=UTC`; require the identical signature `(exception type, innermost product/test frame)`. | Flaky, timing- or order-dependent failures. |
+| **Differential base run** | **Implemented** | A `repo_base` workspace (HEAD copy with the PR's files reverted to `base_sha`; added files removed) runs the same test. Compared on `(verdict, exception type, test line)` so moved product lines don't matter. `failed_same` → discard; `passed`, `failed_different`, `not_applicable` (new code), `error` are recorded on the proof. | Blaming the PR for pre-existing bugs. |
+| **Semantic diff filter** | Target | Intersect failing frames with changed hunks plus the impact set. | Failures in untouched code, third-party bugs. |
 
 ### 4.3 The oracle problem
 
@@ -280,8 +286,10 @@ finding by oracle strength and surfaces the grade in the UI:
 
 ### 4.4 What the user sees
 
-Every surfaced finding carries its full evidence chain: hypothesis, runnable test code, sandbox provider,
-exit code, stdout/stderr, duration, and (Phase 3) a patch proven to turn the test green. A reviewer can
+Every surfaced finding carries its full evidence chain: hypothesis, runnable test code and file name, the
+exact command executed, sandbox provider, verdict (`crash` / `assertion`) and exception type, exit code,
+stdout/stderr, duration, determinism (`reproduced N/N runs`), the base-branch result, and (Phase 3) a patch
+proven to turn the test green. A reviewer can
 reproduce any finding locally by copying one test.
 
 ## 5. Security & isolation model
@@ -331,11 +339,19 @@ sequenceDiagram
 | Network | Egress disabled after dependency install | `--network none` for the test phase |
 | Privileges | Unprivileged user in VM | `--user 10001`, `--cap-drop ALL`, `--security-opt no-new-privileges`, default seccomp profile |
 | Resources | Template CPU/RAM limits + sandbox timeout | `--cpus`, `--memory`, `--pids-limit`, `--ulimit` |
-| Lifetime | Killed after run or on timeout (`SANDBOX_TIMEOUT_SECONDS`, default 60s) | `--rm`; container killed on timeout |
+| Lifetime | `kill()` in `finally`; hard VM lifetime `SANDBOX_LIFETIME_SECONDS` (600 s); per-test `SANDBOX_TEST_TIMEOUT_SECONDS` (30 s); per-setup-command 180 s | `--rm`; container killed on timeout |
 | Output | Captured and truncated before entering state or prompts | Same |
 
-**Implemented today:** the `SandboxRunner` protocol, the `sandbox_provider` field on every proof, and the
-`sandbox_timeout_seconds` setting. Execution itself is simulated; no PR code runs yet.
+**Implemented (E2B):** one ephemeral microVM per verification run, created with a hard lifetime and killed in
+a `finally` block, including on errors. The backend downloads the repository tarball at `head_sha` (≤
+`SANDBOX_MAX_SNAPSHOT_BYTES`, 40 MB) with its own credentials and uploads the bytes, so **no token ever enters
+the VM**; if the snapshot is unavailable it falls back to the changed + related files. Test files are written
+only into the workspace; paths from GitHub are normalized and traversal is rejected. Output is capped
+(`SANDBOX_MAX_OUTPUT_CHARS`) before it enters state, events, or prompts.
+
+**Not yet implemented (security gaps, tracked in the roadmap):** network egress is **not** cut after
+dependency installation (E2B's default internet access remains on during test execution), there is no
+registry allow-list proxy, and the Docker fallback runner does not exist yet.
 
 ### 5.4 Secret handling
 
@@ -408,7 +424,7 @@ Implementation notes:
 - `X-Run-Id` is exposed via CORS so clients can correlate runs before the first event arrives.
 - Closing the tab aborts the fetch; a paused run survives in the checkpointer and can still be approved.
 
-### 6.3 Tracing (target)
+### 6.3 Tracing
 
 | Langfuse object | Maps to | Captured |
 | --- | --- | --- |
@@ -420,9 +436,11 @@ Implementation notes:
 Human approve/reject decisions are recorded as **scores** on the trace, giving a continuous,
 production-derived precision signal in addition to offline evals.
 
-**Implemented today:** `get_langfuse()` in [`core/observability.py`](../backend/app/core/observability.py)
-returns a configured client when keys are present and `None` otherwise. Node-level instrumentation lands in
-Phase 4.
+**Implemented:** when `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` are set, every Gemini call made by the
+breaker carries a Langfuse LangChain callback (`get_langchain_callbacks()` in
+[`core/observability.py`](../backend/app/core/observability.py)), tracing prompt, completion, tokens, cost,
+and latency; without keys tracing is a no-op. Token counts are also streamed to the UI. **Target:** run-level
+traces with one span per node, and human decisions recorded as scores.
 
 ## 7. Evaluation methodology
 
@@ -493,5 +511,9 @@ PostgREST layer, so the backend's L2 cache is active only against Supabase; loca
 | Unhandled exception in a node | Runner catches it, emits an `error` event, closes the stream; the UI marks the running stage failed. |
 | Approval for an unknown or already-resolved run | `404` (checked via the checkpointer's `next` nodes). |
 | Client disconnects mid-run | Stream generator is cancelled. **Target:** runs execute as background tasks decoupled from the HTTP connection, with SSE reconnection via `Last-Event-ID`. |
-| Sandbox timeout | **Target:** proof recorded with a timeout marker; treated as *inconclusive*, never as a verified bug. |
-| LLM structured-output validation failure | **Target:** bounded retry with the validation error fed back; then the node degrades (fewer tests) rather than fails. |
+| Gemini or E2B not configured | `breaker_agent` / `verifier_agent` streams an `error` event naming the missing variable; the run ends. Results are never simulated. |
+| Gemini request fails (quota, timeout, retired model) | Two transport retries, then an `error` event with the provider's message. |
+| LLM output does not match the schema | Rejected with an `error` event (no partial tests). **Target:** one retry with the validation error fed back. |
+| Sandbox cannot start (auth, quota) | `error` event (`SandboxError`); the run ends. |
+| Unexpected failure mid-verification | The microVM is still killed (`finally`); the runner streams an `error` event. |
+| Sandbox timeout | Proof recorded with `failure_kind: timeout`; discarded as inconclusive, never a verified bug. |

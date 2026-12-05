@@ -113,13 +113,23 @@ export type PatchStatus = "pending_approval" | "approved" | "rejected" | "posted
 
 export interface AdversarialTestCase {
   id: string;
+  title: string;
   target_file: string;
   target_symbol: string;
   category: TestCategory;
+  severity: Severity;
   hypothesis: string;
   language: string;
+  test_filename: string;
   test_code: string;
+  setup_commands: string[];
+  run_command: string;
 }
+
+/** Verifier verdict. Only `assertion` and `crash` can become a BugFinding. */
+export type FailureKind = "passed" | "assertion" | "crash" | "harness_error" | "timeout";
+/** Outcome of the same test against the PR's base branch. */
+export type BaseResult = "passed" | "failed_same" | "failed_different" | "not_applicable" | "error";
 
 export interface VerificationProof {
   test_case_id: string;
@@ -130,6 +140,13 @@ export interface VerificationProof {
   duration_ms: number;
   sandbox_provider: "e2b" | "docker" | "simulated";
   executed_at: string;
+  command: string;
+  failure_kind: FailureKind | null;
+  exception_type: string | null;
+  failure_signature: string | null;
+  deterministic: boolean | null;
+  reruns: number;
+  base_result: BaseResult | null;
 }
 
 export interface BugFinding {

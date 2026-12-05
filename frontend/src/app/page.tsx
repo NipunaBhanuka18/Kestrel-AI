@@ -29,7 +29,7 @@ export default function Home() {
             className="mx-auto mb-6 inline-flex items-center gap-2 rounded-full border bg-card/70 px-3 py-1 text-xs text-muted-foreground backdrop-blur transition-colors hover:text-foreground"
           >
             <span className="size-1.5 rounded-full bg-success" />
-            Zero false positives. Every bug ships with a failing test.
+            Evidence-driven: every reported bug ships with a failing test.
             <ArrowRight className="size-3" />
           </a>
           <h1 className="text-gradient mx-auto max-w-3xl text-4xl font-semibold tracking-tight sm:text-6xl">
