@@ -15,7 +15,8 @@ bugs** with reproduction proofs and minimal fix patches.
 - **Backend:** Python 3.12+, FastAPI (async + Server-Sent Events for real-time agent streaming)
 - **Agent Orchestration:** LangGraph (stateful graph with cycles, checkpointing, and Human-in-the-Loop interrupts)
 - **Structured Outputs:** Pydantic v2 — all inter-agent state and tool outputs must be strictly typed
-- **Integrations / Protocols:** Model Context Protocol (MCP) for GitHub repo/PR traversal; E2B SDK (with Docker fallback) for isolated sandbox test execution
+- **LLM Engine:** Google Gemini (1M+ token context) via `langchain-google-genai` is the primary engine; default model `gemini-3.6-flash` (`GEMINI_MODEL`), key in `GEMINI_API_KEY` (or `GOOGLE_API_KEY`). Agents depend on the provider-agnostic `BreakerLLM` protocol, never on Gemini directly.
+- **Integrations / Protocols:** Model Context Protocol (MCP) for GitHub repo/PR traversal; **E2B Cloud MicroVMs** as the primary sandbox runtime for isolated test execution (Docker fallback planned). Never simulate verification results.
 - **Database & Memory:** PostgreSQL + pgvector (via Supabase) for LangGraph state persistence, PR audit logs, and semantic diff caching
 - **Observability:** Langfuse SDK — every LLM call, token cost, and agent node latency must be traced
 - **Frontend:** Next.js 15 (App Router), TypeScript, Tailwind CSS, Shadcn UI, Lucide Icons

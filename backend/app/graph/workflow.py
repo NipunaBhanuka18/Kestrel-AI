@@ -1,7 +1,9 @@
 """Compiled LangGraph workflow.
 
-    START -> context_agent -> (error? END : breaker_agent) -> verifier_agent
+    START -> context_agent -> breaker_agent -> verifier_agent
           -> (verified bugs? patch_agent -> human_approval : END) -> END
+
+Any node that sets ``state.error`` (GitHub, LLM, or sandbox failure) routes straight to END.
 """
 
 from __future__ import annotations
@@ -32,8 +34,15 @@ def route_after_context(state: KestrelGraphState) -> Literal["breaker_agent", "_
     return "__end__" if state.error else "breaker_agent"
 
 
+def route_after_breaker(state: KestrelGraphState) -> Literal["verifier_agent", "__end__"]:
+    """Stop early when tests could not be generated (LLM not configured / failed)."""
+    return "__end__" if state.error else "verifier_agent"
+
+
 def route_after_verification(state: KestrelGraphState) -> Literal["patch_agent", "__end__"]:
-    """Skip patching entirely when no bug survived sandbox verification."""
+    """Skip patching when verification failed or no bug survived sandbox verification."""
+    if state.error:
+        return "__end__"
     return "patch_agent" if state.verified_bugs else "__end__"
 
 
@@ -62,7 +71,7 @@ def build_graph(checkpointer: BaseCheckpointSaver | None = None) -> CompiledStat
 
     builder.add_edge(START, "context_agent")
     builder.add_conditional_edges("context_agent", route_after_context, ["breaker_agent", END])
-    builder.add_edge("breaker_agent", "verifier_agent")
+    builder.add_conditional_edges("breaker_agent", route_after_breaker, ["verifier_agent", END])
     builder.add_conditional_edges("verifier_agent", route_after_verification, ["patch_agent", END])
     builder.add_edge("patch_agent", "human_approval")
     builder.add_edge("human_approval", END)

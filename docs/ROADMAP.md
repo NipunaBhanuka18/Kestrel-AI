@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | [0](#phase-0-foundation--scaffolding) | Foundation & scaffolding | ✅ Complete |
 | [1](#phase-1-github-mcp-ingestion--ast-context-engine) | GitHub MCP ingestion & AST context engine | 🚧 In progress (core implemented) |
-| [2](#phase-2-adversarial-breaker--sandbox-execution-loop) | Adversarial breaker & sandbox execution loop | 🔲 Planned |
+| [2](#phase-2-adversarial-breaker--sandbox-execution-loop) | Adversarial breaker & sandbox execution loop | 🚧 In progress (core implemented) |
 | [3](#phase-3-patch-generation--human-in-the-loop) | Patch generation & human-in-the-loop | 🔲 Planned (HITL core done early) |
 | [4](#phase-4-observability-golden-dataset-evals--cloud-deployment) | Observability, golden-dataset evals & deployment | 🔲 Planned |
 
@@ -93,26 +93,34 @@ is still pending.
 **Goal:** real tests, real execution, only real failures surfaced.
 
 **Breaker**
-- [ ] LLM test generation with structured output bound to `AdversarialTestCase`
-- [ ] Prompt hardening: untrusted PR content passed as delimited data; injection test cases in the suite
+- [x] Gemini test generation with JSON-schema structured output, strict Pydantic validation, and Langfuse tracing
+- [x] Prompt hardening: untrusted PR content delimited as data, never as instructions
+- [ ] Prompt-injection evaluation cases in the golden suite
+- [x] Output normalization: changed-file targets only, safe file names, canonical run commands, allow-listed setup commands
 - [ ] Static pre-check: generated test parses and calls `target_symbol`
 - [ ] Oracle labeling per test (crash / contract / invariant / behavioral)
 
 **Sandbox**
-- [ ] `E2BSandboxRunner`: create, upload repo at `head_sha`, install deps, cut egress, run, destroy in `finally`
+- [x] `E2BSandboxRunner`: create microVM, upload repo snapshot at `head_sha` (no credentials in the VM), install deps, run, destroy in `finally`
+- [ ] Cut network egress after dependency install; registry allow-list proxy
 - [ ] `DockerSandboxRunner` fallback: `--network none`, read-only rootfs, `--cap-drop ALL`, non-root, CPU/memory/PID limits, gVisor-ready
-- [ ] Per-test and per-run timeouts; output size caps; timeouts recorded as *inconclusive*
-- [ ] Language runners: pytest (JUnit XML) and Jest/Vitest
+- [x] Per-test, per-setup, and per-VM timeouts; output size caps; timeouts recorded as *inconclusive*
+- [x] Language runners: pytest (native tracebacks) and Node / tsx assert scripts (JS/TS)
+- [ ] Jest/Vitest runners for repositories that require them
 
 **False-positive filter** (see [ARCHITECTURE §4](./ARCHITECTURE.md#4-the-zero-false-positive-guarantee))
-- [ ] Failure classification: product-code failures vs. harness errors from JUnit XML + traceback parsing
+- [x] Failure classification: product-code failures (assertion / crash) vs. harness errors from traceback and stack parsing
 - [ ] Semantic diff filter: failing frames must intersect changed hunks or the impact set
-- [ ] Differential execution on `base_ref` to separate regressions from pre-existing bugs
-- [ ] Determinism check: N reruns with a stable failure signature
+- [x] Differential execution on `base_sha` to separate regressions from pre-existing bugs
+- [x] Determinism check: re-runs with a stable failure signature
 - [ ] Bounded breaker refinement cycle for harness errors (`verifier → breaker`, max iterations in state)
 
 **Exit criteria:** on a seed set of 10 PRs with known bugs and 10 clean PRs, zero findings on clean PRs and at
 least one verified finding on a majority of buggy PRs, each with a reproducible failing proof.
+
+**Progress:** the full pipeline runs live (real GitHub → Gemini → E2B). On `pallets/click#3921` (a clean
+refactor), Gemini proposed one hypothesis, the sandbox disproved it, and the run correctly reported 0 bugs with
+the patch stage skipped. The 10 + 10 benchmark set is still pending.
 
 ---
 

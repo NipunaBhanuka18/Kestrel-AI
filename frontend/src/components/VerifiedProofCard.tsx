@@ -1,12 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import { Bug, Check, CircleX, FileCode, LoaderCircle, Send, ShieldCheck, Terminal } from "lucide-react";
+import {
+  Bug,
+  Check,
+  CircleX,
+  FileCode,
+  GitBranch,
+  LoaderCircle,
+  Repeat,
+  Send,
+  ShieldCheck,
+  Terminal,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { BugFinding, PatchProposal, Severity } from "@/lib/types";
+import type { BaseResult, BugFinding, PatchProposal, Severity } from "@/lib/types";
+
+const BASE_LABEL: Record<BaseResult, { text: string; tone: string }> = {
+  passed: { text: "passes on base → introduced by this PR", tone: "text-success" },
+  failed_different: { text: "base fails differently → behavior changed by this PR", tone: "text-warning" },
+  failed_same: { text: "fails identically on base (pre-existing)", tone: "text-muted-foreground" },
+  not_applicable: { text: "base check n/a (new code)", tone: "text-muted-foreground" },
+  error: { text: "base check inconclusive", tone: "text-muted-foreground" },
+};
 
 const SEVERITY_STYLE: Record<Severity, string> = {
   critical: "bg-destructive/15 text-destructive border-destructive/30",
@@ -68,14 +87,44 @@ export function VerifiedProofCard({ finding, patch, canApprove, onApprove }: Ver
       </div>
 
       <div className="bg-background/60">
-        {tab === "test" && <CodeBlock code={test.test_code} />}
+        {tab === "test" && (
+          <div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 border-b px-4 py-2 font-mono text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center gap-1">
+                <FileCode className="size-3" /> {test.test_filename}
+              </span>
+              <span className="truncate" title={test.run_command}>
+                $ {test.run_command}
+              </span>
+            </div>
+            <CodeBlock code={test.test_code} />
+          </div>
+        )}
         {tab === "trace" && (
           <div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 border-b px-4 py-2 font-mono text-[11px] text-muted-foreground">
               <span className="inline-flex items-center gap-1"><Terminal className="size-3" /> {proof.sandbox_provider}</span>
               <span>{proof.duration_ms} ms</span>
-              <span className="text-destructive">FAILED · exit {proof.exit_code}</span>
+              <span className="text-destructive">
+                {proof.failure_kind === "crash" ? "CRASH" : "ASSERTION FAILED"}
+                {proof.exception_type ? ` · ${proof.exception_type}` : ""} · exit {proof.exit_code}
+              </span>
+              {proof.deterministic && (
+                <span className="inline-flex items-center gap-1 text-success">
+                  <Repeat className="size-3" /> reproduced {proof.reruns + 1}/{proof.reruns + 1} runs
+                </span>
+              )}
+              {proof.base_result && (
+                <span className={cn("inline-flex items-center gap-1", BASE_LABEL[proof.base_result].tone)}>
+                  <GitBranch className="size-3" /> {BASE_LABEL[proof.base_result].text}
+                </span>
+              )}
             </div>
+            {proof.command && (
+              <div className="border-b px-4 py-1.5 font-mono text-[11px] break-all text-muted-foreground">
+                $ {proof.command}
+              </div>
+            )}
             <CodeBlock code={proof.stdout} />
             {proof.stderr && <CodeBlock code={proof.stderr} className="border-t text-destructive/90" />}
           </div>

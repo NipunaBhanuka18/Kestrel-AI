@@ -16,11 +16,10 @@ from app.schemas.pr_schema import (
     AgentEvent,
     AgentEventType,
     ApprovalDecision,
-    DiffContext,
     PRInput,
     VerificationProof,
 )
-from app.tools import sandbox_runner
+from tests.fakes import FakeChatModel, py_spec
 
 PR_URL = "https://github.com/acme/api/pull/42"
 
@@ -86,15 +85,16 @@ async def test_approve_unknown_run_404(client: AsyncClient) -> None:
     assert resp.status_code == 404
 
 
-async def test_all_tests_pass_skips_patch(monkeypatch: pytest.MonkeyPatch) -> None:
-    class AlwaysPasses:
-        async def run_test(self, test_case: AdversarialTestCase, context: DiffContext) -> VerificationProof:
-            return VerificationProof(test_case_id=test_case.id, passed=True, exit_code=0, duration_ms=1)
+async def test_all_tests_pass_skips_patch(fake_llm: FakeChatModel) -> None:
+    from app.tools.llm import BreakerPlan
 
-    monkeypatch.setattr(sandbox_runner, "get_sandbox_runner", lambda: AlwaysPasses())
+    fake_llm.parsed = BreakerPlan.model_validate(
+        {"analysis": "a", "tests": [py_spec("ok_one", "pass"), py_spec("ok_two", "pass")]}
+    )
     events = [e async for e in runner.start_run(uuid4().hex, PRInput(pr_url=PR_URL))]
 
     assert not any(e.type == AgentEventType.FINDING_VERIFIED for e in events)
+    assert sum(e.type == AgentEventType.FINDING_DISCARDED for e in events) == 2
     assert not any(e.agent == "patch_agent" and e.type == AgentEventType.NODE_STARTED for e in events)
     assert events[-2].type == AgentEventType.NODE_SKIPPED and events[-2].agent == "patch_agent"
     assert events[-1].type == AgentEventType.PIPELINE_COMPLETED

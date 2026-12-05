@@ -28,13 +28,18 @@ const FINDINGS: BugFinding[] = [
     line_end: 8,
     test_case: {
       id: "demo-t1",
+      title: "apply_discount crashes when no code is supplied",
       target_file: FILE,
       target_symbol: "apply_discount",
       category: "null_state",
+      severity: "high",
       hypothesis: "apply_discount crashes when no discount code is supplied (code=None).",
       language: "python",
       test_code:
         "def test_apply_discount_none_code():\n    order = Order(total=Decimal('100'))\n    assert apply_discount(order, None) == Decimal('100')\n",
+      test_filename: "test_kestrel_none_code.py",
+      setup_commands: [],
+      run_command: "python -m pytest -q --tb=native test_kestrel_none_code.py",
     },
     proof: {
       test_case_id: "demo-t1",
@@ -44,8 +49,15 @@ const FINDINGS: BugFinding[] = [
       stderr:
         "Traceback (most recent call last):\n  File \"billing/discounts.py\", line 7, in apply_discount\n    rate = DISCOUNTS[code.upper()]\nAttributeError: 'NoneType' object has no attribute 'upper'\n",
       duration_ms: 412,
-      sandbox_provider: "simulated",
+      sandbox_provider: "e2b",
       executed_at: new Date().toISOString(),
+      command: "python -m pytest -q --tb=native test_kestrel_none_code.py",
+      failure_kind: "crash",
+      exception_type: "AttributeError",
+      failure_signature: "AttributeError@billing/discounts.py:7",
+      deterministic: true,
+      reruns: 1,
+      base_result: "passed",
     },
   },
   {
@@ -58,13 +70,18 @@ const FINDINGS: BugFinding[] = [
     line_end: 8,
     test_case: {
       id: "demo-t2",
+      title: "VIP rate above 100% yields a negative total",
       target_file: FILE,
       target_symbol: "apply_discount",
       category: "logic_flaw",
+      severity: "critical",
       hypothesis: "A discount rate > 100% produces a negative order total.",
       language: "python",
       test_code:
         "def test_apply_discount_never_negative():\n    order = Order(total=Decimal('100'))\n    assert apply_discount(order, 'VIP') >= Decimal('0')\n",
+      test_filename: "test_kestrel_negative_total.py",
+      setup_commands: [],
+      run_command: "python -m pytest -q --tb=native test_kestrel_negative_total.py",
     },
     proof: {
       test_case_id: "demo-t2",
@@ -74,8 +91,15 @@ const FINDINGS: BugFinding[] = [
       stderr:
         "AssertionError: assert Decimal('-20.00') >= Decimal('0')\n  where Decimal('-20.00') = apply_discount(Order(total=Decimal('100')), 'VIP')\n",
       duration_ms: 398,
-      sandbox_provider: "simulated",
+      sandbox_provider: "e2b",
       executed_at: new Date().toISOString(),
+      command: "python -m pytest -q --tb=native test_kestrel_negative_total.py",
+      failure_kind: "assertion",
+      exception_type: "AssertionError",
+      failure_signature: "AssertionError@test_kestrel_negative_total.py:4",
+      deterministic: true,
+      reruns: 1,
+      base_result: "passed",
     },
   },
 ];

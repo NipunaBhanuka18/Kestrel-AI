@@ -269,3 +269,307 @@ class FakeSupabase:
 
     def table(self, name: str) -> _Query:
         return _Query(self, name)
+
+
+# ---------------------------------------------------------------------------
+# GitHub tarball (added to FakeGitHub via handler below)
+# ---------------------------------------------------------------------------
+
+
+def build_tarball(files: dict[str, str | bytes], top: str = f"{OWNER}-{REPO}-{HEAD_SHA[:7]}") -> bytes:
+    import io
+    import tarfile
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for path, content in files.items():
+            data = content if isinstance(content, bytes) else content.encode()
+            info = tarfile.TarInfo(f"{top}/{path}")
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def tarball_override(status: int = 200) -> Override:
+    def handler(req: httpx.Request) -> httpx.Response | None:
+        if req.url.path == f"/repos/{OWNER}/{REPO}/tarball/{HEAD_SHA}":
+            if status != 200:
+                return _json(status, {"message": "Not Found"})
+            return httpx.Response(200, content=build_tarball(HEAD_FILES),
+                                  headers={"content-type": "application/x-gzip"})
+        return None
+
+    return handler
+
+
+# ---------------------------------------------------------------------------
+# Gemini (LangChain chat model stand-in)
+# ---------------------------------------------------------------------------
+
+
+class _FakeStructured:
+    def __init__(self, owner: FakeChatModel) -> None:
+        self.owner = owner
+
+    async def ainvoke(self, messages: list[Any], config: Any = None) -> dict[str, Any]:
+        from langchain_core.messages import AIMessage
+
+        self.owner.calls.append(messages)
+        if self.owner.error is not None:
+            raise self.owner.error
+        raw = AIMessage(content=self.owner.raw_text,
+                        usage_metadata={"input_tokens": 1234, "output_tokens": 567, "total_tokens": 1801})
+        return {"raw": raw, "parsed": self.owner.parsed, "parsing_error": None}
+
+
+class FakeChatModel:
+    """Mimics ``ChatGoogleGenerativeAI.with_structured_output(..., include_raw=True)``."""
+
+    def __init__(self, plan: Any = None, *, raw_text: str | None = None, parsed: Any = "auto",
+                 error: Exception | None = None) -> None:
+        self.calls: list[list[Any]] = []
+        self.error = error
+        self.raw_text = raw_text if raw_text is not None else (plan.model_dump_json() if plan is not None else "")
+        self.parsed = plan if parsed == "auto" else parsed
+        self.schema: Any = None
+
+    def with_structured_output(self, schema: Any, **kwargs: Any) -> _FakeStructured:
+        self.schema, self.kwargs = schema, kwargs
+        return _FakeStructured(self)
+
+
+def py_spec(name: str, directive: str, *, category: str = "null_state", severity: str = "high",
+            base: str = "pass", target: str = "billing/discounts.py", symbol: str = "apply_discount",
+            setup: list[str] | None = None) -> dict[str, Any]:
+    return {
+        "title": f"{symbol}: {name}",
+        "target_file": target,
+        "target_symbol": symbol,
+        "category": category,
+        "severity": severity,
+        "hypothesis": f"{symbol} misbehaves ({name}).",
+        "test_filename": f"test_kestrel_{name}.py",
+        "test_code": (
+            f"# kestrel-fake: {directive}\n# kestrel-fake-base: {base}\n"
+            "from decimal import Decimal\nfrom billing.discounts import apply_discount\n\n\n"
+            f"def test_{name}():\n    assert apply_discount(None, None) == Decimal('0')\n"
+        ),
+        "setup_commands": setup or [],
+        "run_command": f"pytest test_kestrel_{name}.py",
+    }
+
+
+def default_plan() -> Any:
+    from app.tools.llm import BreakerPlan
+
+    return BreakerPlan.model_validate({
+        "analysis": "Codes are now upper-cased before lookup; None and >100% rates are unguarded.",
+        "tests": [
+            py_spec("none_code", "crash", category="null_state", severity="high"),
+            py_spec("negative_total", "assertion", category="logic_flaw", severity="critical"),
+            py_spec("lowercase_code", "pass", category="edge_case", severity="medium"),
+        ],
+    })
+
+
+# ---------------------------------------------------------------------------
+# E2B AsyncSandbox stand-in
+# ---------------------------------------------------------------------------
+
+
+def _pytest_failure(ws: str, test_file: str, kind: str) -> tuple[int, str]:
+    test_path = f"{ws}/{test_file}"
+    if kind == "assertion":
+        return 1, (
+            "F\n=================================== FAILURES ===================================\n"
+            "_________________________________ test_case __________________________________\n"
+            "Traceback (most recent call last):\n"
+            f'  File "{test_path}", line 7, in test_case\n'
+            "    assert apply_discount(order, 'VIP') >= Decimal('0')\n"
+            "AssertionError: assert Decimal('-20.00') >= Decimal('0')\n"
+            "=========================== short test summary info ============================\n"
+            f"FAILED {test_file}::test_case - AssertionError: assert Decimal('-20.00') >= Decimal('0')\n"
+            "1 failed in 0.03s\n"
+        )
+    if kind in ("crash", "crash_alt"):
+        line = 17 if kind == "crash" else 13
+        return 1, (
+            "F\n=================================== FAILURES ===================================\n"
+            "Traceback (most recent call last):\n"
+            f'  File "{test_path}", line 7, in test_case\n'
+            "    assert apply_discount(None, None) == Decimal('0')\n"
+            f'  File "{ws}/billing/discounts.py", line {line}, in apply_discount\n'
+            "    rate = DISCOUNTS[code.upper()]\n"
+            "AttributeError: 'NoneType' object has no attribute 'upper'\n"
+            f"FAILED {test_file}::test_case - AttributeError\n1 failed in 0.02s\n"
+        )
+    if kind == "harness_import":
+        return 2, (
+            "==================================== ERRORS ====================================\n"
+            f"__________________ ERROR collecting {test_file} __________________\n"
+            f"ImportError while importing test module '{test_path}'.\n"
+            "E   ModuleNotFoundError: No module named 'billing.nope'\n1 error in 0.05s\n"
+        )
+    if kind == "harness_typeerror":
+        return 1, (
+            "Traceback (most recent call last):\n"
+            f'  File "{test_path}", line 7, in test_case\n'
+            "    apply_discount(1, 2, 3)\n"
+            "TypeError: apply_discount() takes 2 positional arguments but 3 were given\n1 failed\n"
+        )
+    return 0, "1 passed in 0.01s\n"
+
+
+class _FakeFiles:
+    def __init__(self, sbx: FakeE2BSandbox) -> None:
+        self.sbx = sbx
+
+    async def write(self, path: str, data: Any, **_: Any) -> None:
+        self.sbx.files[path] = data
+
+
+class _FakeCommands:
+    def __init__(self, sbx: FakeE2BSandbox) -> None:
+        self.sbx = sbx
+
+    async def run(self, cmd: str, cwd: str | None = None, timeout: float | None = None,
+                  envs: dict[str, str] | None = None, **_: Any) -> Any:
+        from e2b import CommandExitException, TimeoutException
+        from e2b.sandbox.commands.command_handle import CommandResult
+
+        sbx = self.sbx
+        sbx.commands_log.append((cmd, cwd or ""))
+        code, out = sbx.handle(cmd, cwd or "")
+        if code == "timeout":
+            raise TimeoutException(f"command timed out after {timeout}s")
+        assert isinstance(code, int)
+        if code != 0:
+            raise CommandExitException(stderr="", stdout=out, exit_code=code, error=None)
+        return CommandResult(stderr="", stdout=out, exit_code=0, error=None)
+
+
+class FakeE2BSandbox:
+    def __init__(self) -> None:
+        self.files: dict[str, Any] = {}
+        self.commands_log: list[tuple[str, str]] = []
+        self.runs: dict[str, int] = {}
+        self.killed = False
+        self.files_api = _FakeFiles(self)
+        self.commands = _FakeCommands(self)
+
+    async def kill(self) -> bool:
+        self.killed = True
+        return True
+
+    def handle(self, cmd: str, cwd: str) -> tuple[int | str, str]:
+        import io
+        import shlex
+        import tarfile
+
+        from app.tools.sandbox_runner import BASE_DIR, HOME, REPO_DIR
+
+        if cmd.startswith("mkdir -p") or "pip install" in cmd or cmd.startswith("npm "):
+            return 0, ""
+        if cmd.startswith("tar -xzf"):
+            blob = self.files.pop(f"{HOME}/snapshot.tar.gz", None)
+            if not isinstance(blob, bytes | bytearray):
+                return 2, "tar: cannot open"
+            with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
+                for m in tar.getmembers():
+                    rel = m.name.split("/", 1)[1]
+                    f = tar.extractfile(m)
+                    if f is not None:
+                        self.files[f"{REPO_DIR}/{rel}"] = f.read()
+            return 0, ""
+        if cmd.startswith(f"rm -rf {BASE_DIR} && cp -a"):
+            for k in [k for k in self.files if k.startswith(BASE_DIR + "/")]:
+                del self.files[k]
+            for k, v in list(self.files.items()):
+                if k.startswith(REPO_DIR + "/"):
+                    self.files[BASE_DIR + k[len(REPO_DIR):]] = v
+            return 0, ""
+        if cmd.startswith("rm -f "):
+            self.files.pop(shlex.split(cmd)[-1], None)
+            return 0, ""
+        if "pytest" in cmd or cmd.startswith("node ") or "/tsx " in cmd:
+            test_file = cmd.split()[-1]
+            code = self.files.get(f"{cwd}/{test_file}", "")
+            code = code.decode() if isinstance(code, bytes) else code
+            key = "kestrel-fake-base:" if cwd == BASE_DIR else "kestrel-fake:"
+            directive = "pass"
+            for line in code.splitlines():
+                if key in line:
+                    directive = line.split(key, 1)[1].strip()
+            self.runs[test_file] = self.runs.get(test_file, 0) + 1
+            if directive == "timeout":
+                return "timeout", ""
+            if directive == "flaky":
+                directive = "crash" if self.runs[test_file] % 2 == 1 else "crash_alt"
+            if directive == "same":
+                directive = self._head_directive(code)
+            return _pytest_failure(cwd, test_file, directive) if "pytest" in cmd else _node_output(cwd, test_file, directive)
+        return 0, ""
+
+    @staticmethod
+    def _head_directive(code: str) -> str:
+        for line in code.splitlines():
+            if "kestrel-fake:" in line:
+                return line.split("kestrel-fake:", 1)[1].strip()
+        return "pass"
+
+
+def _node_output(ws: str, test_file: str, kind: str) -> tuple[int, str]:
+    if kind == "assertion":
+        return 1, (
+            f"node:assert:128\n  throw new AssertionError(obj);\n  ^\n\n"
+            "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n80 !== 100\n\n"
+            f"    at file://{ws}/{test_file}:4:8\n    at ModuleJob.run (node:internal/modules/esm/module_job:271:25)\n"
+            "  generatedMessage: true,\n  code: 'ERR_ASSERTION'\n}\n\nNode.js v20.18.0\n"
+        )
+    if kind == "crash":
+        return 1, (
+            f"file://{ws}/web/src/cart.ts:14\n      return this.total() * 0.8;\n\n"
+            "TypeError: Cannot read properties of undefined (reading 'reduce')\n"
+            f"    at Cart.total (file://{ws}/web/src/cart.ts:8:23)\n"
+            f"    at Cart.applyCode (file://{ws}/web/src/cart.ts:14:19)\n"
+            f"    at file://{ws}/{test_file}:5:6\n\nNode.js v20.18.0\n"
+        )
+    if kind == "harness_import":
+        return 1, (
+            "node:internal/modules/esm/resolve:265\n    throw new ERR_MODULE_NOT_FOUND(\n\n"
+            f"Error [ERR_MODULE_NOT_FOUND]: Cannot find module '{ws}/web/src/nope.js' imported from {ws}/{test_file}\n"
+            "    at finalizeResolution (node:internal/modules/esm/resolve:265:11)\n"
+            "  code: 'ERR_MODULE_NOT_FOUND'\n}\n\nNode.js v20.18.0\n"
+        )
+    return 0, ""
+
+
+class FakeE2B:
+    """Factory for ``E2BSandboxRunner(sandbox_factory=...)`` that records every sandbox it creates."""
+
+    def __init__(self, *, fail_create: Exception | None = None) -> None:
+        self.created: list[FakeE2BSandbox] = []
+        self.fail_create = fail_create
+
+    async def __call__(self) -> Any:
+        if self.fail_create is not None:
+            raise self.fail_create
+        sbx = FakeE2BSandbox()
+        self.created.append(sbx)
+        return _SandboxView(sbx)
+
+    @property
+    def last(self) -> FakeE2BSandbox:
+        return self.created[-1]
+
+
+class _SandboxView:
+    """What the code under test sees: ``.files`` (API), ``.commands``, ``.kill()``."""
+
+    def __init__(self, sbx: FakeE2BSandbox) -> None:
+        self._sbx = sbx
+        self.files = sbx.files_api
+        self.commands = sbx.commands
+
+    async def kill(self) -> bool:
+        return await self._sbx.kill()

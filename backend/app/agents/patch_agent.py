@@ -14,33 +14,11 @@ from app.schemas.pr_schema import (
     BugFinding,
     PatchProposal,
     PatchStatus,
-    TestCategory,
 )
 from app.tools import github_mcp
 
 AGENT: Final = "patch_agent"
 
-_PATCHES: dict[TestCategory, str] = {
-    TestCategory.NULL_STATE: """\
---- a/{path}
-+++ b/{path}
-@@ -6,3 +6,5 @@
- def apply_discount(order, code):
-+    if not code:
-+        return order.total
-     rate = DISCOUNTS[code.upper()]
-     return order.total * (1 - rate)
-""",
-    TestCategory.LOGIC_FLAW: """\
---- a/{path}
-+++ b/{path}
-@@ -6,3 +6,3 @@
- def apply_discount(order, code):
-     rate = DISCOUNTS[code.upper()]
--    return order.total * (1 - rate)
-+    return max(order.total * (1 - min(rate, Decimal("1"))), Decimal("0"))
-""",
-}
 
 
 async def patch_agent(state: KestrelGraphState) -> dict[str, Any]:
@@ -86,10 +64,17 @@ async def human_approval(state: KestrelGraphState) -> dict[str, Any]:
 
 
 def _propose(bug: BugFinding) -> PatchProposal:
-    # TODO: replace with LLM-generated patch, re-verified in sandbox before proposing.
-    template = _PATCHES.get(bug.test_case.category, "--- a/{path}\n+++ b/{path}\n")
+    # TODO(Phase 3): LLM-generated minimal diff, re-verified in the sandbox before it is proposed.
+    # Until then the proposal is an explicit placeholder so a fake fix is never presented as real.
+    lines = f":{bug.line_start}-{bug.line_end}" if bug.line_start else ""
     return PatchProposal(
         finding_id=bug.id,
-        summary=f"Fix {bug.title}",
-        diff=template.format(path=bug.file_path),
+        summary=f"Fix {bug.title} (automated patch generation lands in Phase 3)",
+        diff=(
+            f"--- a/{bug.file_path}\n+++ b/{bug.file_path}\n"
+            "# Kestrel: automated, sandbox-verified patch generation arrives in Phase 3.\n"
+            f"# Verified bug: {bug.title}\n"
+            f"# Location: {bug.file_path}{lines}\n"
+            f"# Reproduce: {bug.proof.command or bug.test_case.run_command}\n"
+        ),
     )

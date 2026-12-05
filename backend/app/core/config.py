@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,8 +25,21 @@ class Settings(BaseSettings):
     agent_simulation_delay: float = Field(default=0.6, ge=0.0)
 
     # --- LLM providers ---
+    # Google Gemini is the primary engine. GOOGLE_API_KEY is accepted as a fallback name.
+    gemini_api_key: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("GEMINI_API_KEY", "GOOGLE_API_KEY", "gemini_api_key")
+    )
+    # gemini-2.5-* is no longer offered to new API keys; 3.6-flash is the verified default. Override via GEMINI_MODEL.
+    gemini_model: str = "gemini-3.6-flash"
+    gemini_temperature: float | None = Field(default=None, ge=0.0, le=2.0)  # None = model default (3.x fixes sampling)
+    gemini_timeout_seconds: float = Field(default=120.0, gt=0)
+    # Kept optional for backward compatibility / future provider switching.
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
+
+    # --- Breaker agent ---
+    breaker_max_tests: int = Field(default=5, ge=1, le=10)
+    breaker_prompt_char_budget: int = Field(default=150_000, gt=0)  # PR context sent to the LLM
 
     # --- GitHub ---
     github_token: SecretStr | None = None
@@ -43,9 +56,16 @@ class Settings(BaseSettings):
     diff_cache_ttl_seconds: int = Field(default=3600, gt=0)
     diff_cache_max_entries: int = Field(default=256, gt=0)
 
-    # --- Sandbox ---
+    # --- Sandbox (E2B) ---
     e2b_api_key: SecretStr | None = None
-    sandbox_timeout_seconds: int = Field(default=60, gt=0)
+    e2b_template: str | None = None  # None = E2B's default code-interpreter template
+    sandbox_test_timeout_seconds: float = Field(default=30.0, gt=0)  # per test execution
+    sandbox_setup_timeout_seconds: float = Field(default=180.0, gt=0)  # per setup command (pip/npm)
+    sandbox_lifetime_seconds: int = Field(default=600, gt=0)  # hard cap: E2B kills the VM after this
+    sandbox_max_snapshot_bytes: int = Field(default=40 * 1024 * 1024, gt=0)  # repo tarball upload cap
+    sandbox_max_output_chars: int = Field(default=20_000, gt=0)  # stdout/stderr kept per run
+    verifier_determinism_reruns: int = Field(default=1, ge=1, le=5)
+    verifier_base_check: bool = True  # re-run failing tests against the base branch
 
     # --- Supabase / Postgres ---
     supabase_url: str | None = None
@@ -58,6 +78,7 @@ class Settings(BaseSettings):
     langfuse_host: str = "https://cloud.langfuse.com"
 
     @field_validator(
+        "gemini_api_key",
         "openai_api_key",
         "anthropic_api_key",
         "github_token",
@@ -75,6 +96,14 @@ class Settings(BaseSettings):
         if isinstance(v, str) and not v.strip():
             return None
         return v
+
+    @property
+    def gemini_enabled(self) -> bool:
+        return self.gemini_api_key is not None
+
+    @property
+    def e2b_enabled(self) -> bool:
+        return self.e2b_api_key is not None
 
     @property
     def langfuse_enabled(self) -> bool:

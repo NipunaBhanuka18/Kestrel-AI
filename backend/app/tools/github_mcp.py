@@ -265,6 +265,29 @@ class GitHubMCPClient:
         await asyncio.gather(*(load(i) for i in selected))
         return files
 
+    async def download_tarball(self, owner: str, repo: str, ref: str, max_bytes: int) -> tuple[bytes | None, str]:
+        """Repository snapshot (gzipped tar) at ``ref``, streamed with a size cap.
+
+        Downloaded by the backend so credentials never enter the sandbox. Returns ``(bytes, "ok")`` or
+        ``(None, reason)``; never raises for size/availability problems (the caller falls back to files).
+        """
+        url = f"/repos/{owner}/{repo}/tarball/{ref}"
+        try:
+            async with self._http.stream("GET", url) as resp:
+                if resp.status_code >= 400:
+                    return None, f"HTTP {resp.status_code}"
+                declared = resp.headers.get("content-length")
+                if declared and declared.isdigit() and int(declared) > max_bytes:
+                    return None, f"snapshot larger than {max_bytes // (1024 * 1024)} MB"
+                buf = bytearray()
+                async for chunk in resp.aiter_bytes():
+                    buf += chunk
+                    if len(buf) > max_bytes:
+                        return None, f"snapshot larger than {max_bytes // (1024 * 1024)} MB"
+                return bytes(buf), "ok"
+        except httpx.HTTPError as exc:
+            return None, f"download failed ({type(exc).__name__})"
+
     async def post_patch_comment(self, pr: PRInput, patch: PatchProposal) -> str:
         # TODO(Phase 3): POST a PR review with suggestion blocks. Returns the comment URL.
         return f"{pr.pr_url}#kestrel-patch-{patch.id}"
