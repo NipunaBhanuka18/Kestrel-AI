@@ -1,0 +1,307 @@
+{
+  "tag": "trace_github_pr001",
+  "created_at": "2026-12-08T14:35:21.947700Z",
+  "manifest_name": "kestrel-regression-v1",
+  "manifest_version": "1.0.0",
+  "manifest_sha256": "588c30ab4239b37a95219143c9744a69191489b2c79833fd88def0285fa178ba",
+  "kestrel_commit": "d803554745f17909f36746fecefcf780b0fa582f",
+  "model": "gemini-3.6-flash",
+  "pricing": {
+    "llm_input_usd_per_mtok": 0.5,
+    "llm_output_usd_per_mtok": 3.0,
+    "sandbox_usd_per_second": 2.8e-05
+  },
+  "selection": {
+    "case_ids": [
+      "PR-001"
+    ],
+    "limit": null
+  },
+  "metrics": {
+    "total": 1,
+    "tp": 1,
+    "fp": 0,
+    "tn": 0,
+    "fn": 0,
+    "inconclusive": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "false_positive_rate": null,
+    "inconclusive_rate": 0.0,
+    "localization_accuracy": 1.0,
+    "localization_matched": 1,
+    "median_latency_seconds": 66.578,
+    "total_cost_usd": 0.041174,
+    "mean_cost_usd": 0.041174
+  },
+  "results": [
+    {
+      "case_id": "PR-001",
+      "repo_url": "https://github.com/jd/tenacity",
+      "pr_number": 679,
+      "defect_category": "null_boundary",
+      "target_symbol": "tenacity/__init__.py::BaseRetrying._run_wait",
+      "expected_verdict": "REGRESSION",
+      "actual_verdict": "REGRESSION",
+      "classification": "TP",
+      "inconclusive_reason": null,
+      "hypotheses_generated": 2,
+      "tests_synthesized": 2,
+      "tests_executed": 2,
+      "verified_findings": 2,
+      "findings": [
+        {
+          "title": "BaseRetrying._run_wait crashes with TypeError when wait is None",
+          "target_file": "tenacity/__init__.py",
+          "target_symbol": "tenacity.__init__.BaseRetrying._run_wait",
+          "category": "null_state",
+          "failure_kind": "crash",
+          "exception_type": "TypeError",
+          "base_result": "passed",
+          "line_start": 411,
+          "line_end": 411
+        },
+        {
+          "title": "AsyncRetrying._run_wait crashes with TypeError when wait is None",
+          "target_file": "tenacity/asyncio/__init__.py",
+          "target_symbol": "tenacity.asyncio.AsyncRetrying._run_wait",
+          "category": "null_state",
+          "failure_kind": "crash",
+          "exception_type": "TypeError",
+          "base_result": "passed",
+          "line_start": 145,
+          "line_end": 145
+        }
+      ],
+      "matched_target_symbol": true,
+      "latency_seconds": 66.578,
+      "estimated_cost_usd": 0.041174,
+      "trace": {
+        "run_id": "bench-pr-001-5bf61c15",
+        "pr_url": "https://github.com/jd/tenacity/pull/679",
+        "model": "gemini-3.6-flash",
+        "input_tokens": 30593,
+        "output_tokens": 8465,
+        "sandbox_seconds": 17.235,
+        "node_seconds": {
+          "context_agent": 4.343,
+          "breaker_agent": 37.907,
+          "verifier_agent": 17.235,
+          "patch_agent": 0.0
+        },
+        "observed_base_sha": "69b3fee7bd8ba900782da918b339f05b52272419",
+        "observed_head_sha": "220001e35912cf438a14e5d811f560b63caa17bb",
+        "sha_match": true,
+        "discard_reasons": {},
+        "error": null,
+        "events": [
+          {
+            "t": 0.719,
+            "agent": "context_agent",
+            "type": "node_started",
+            "message": "Fetching PR #679 metadata and diff from jd/tenacity..."
+          },
+          {
+            "t": 1.5,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "PR #679 \"refactor: drop always-true truthiness checks and enable truthy-bool\" by @jd: devs/jd/chore/mypy-strictness/drop-always-true-truthiness-checks-enable-truthy--cb9981f6 \u2192 main @ 220001e"
+          },
+          {
+            "t": 2.766,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Loaded 3 changed file(s) (+12 / \u221214); fetched content for 3"
+          },
+          {
+            "t": 2.766,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Resolved 3 modified symbol(s) across 2 file(s)"
+          },
+          {
+            "t": 5.062,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Fetched 2 caller/test file(s) for impact context (2 test)"
+          },
+          {
+            "t": 5.062,
+            "agent": "context_agent",
+            "type": "node_completed",
+            "message": "Context ready: 3 file(s), 3 modified symbol(s), 2 related file(s)"
+          },
+          {
+            "t": 6.984,
+            "agent": "breaker_agent",
+            "type": "node_started",
+            "message": "Analyzing the diff for null states, boundary values, type coercion, and broken invariants"
+          },
+          {
+            "t": 6.984,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Prompting gemini-3.6-flash with 2 changed file(s), 3 modified symbol(s), 2 related file(s) (~25,472 tokens)"
+          },
+          {
+            "t": 10.984,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 4s"
+          },
+          {
+            "t": 14.984,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 8s"
+          },
+          {
+            "t": 18.984,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 12s"
+          },
+          {
+            "t": 23.0,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 16s"
+          },
+          {
+            "t": 27.0,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 20s"
+          },
+          {
+            "t": 31.016,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 24s"
+          },
+          {
+            "t": 35.031,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 28s"
+          },
+          {
+            "t": 39.047,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 32s"
+          },
+          {
+            "t": 43.062,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 36s"
+          },
+          {
+            "t": 44.891,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Analysis: The pull request removes truthiness checks on `self.wait` in `BaseRetrying._run_wait` and `AsyncRetrying._run_wait`, assuming `self.wait` is always a callable strategy object. However, callers or wrapper configurations that pass `wait=None` (expecting zero delay between retries) previously relied on `if self.wait:` evaluating to `False` to fall back to `sleep = 0.0`. Removing the check causes `sel (30,593 in / 8,465 out tokens)"
+          },
+          {
+            "t": 44.891,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "[null_state] BaseRetrying._run_wait crashes with TypeError when wait is None: When Retrying is initialized with wait=None, BaseRetrying._run_wait previously handled wait as falsy and defaulted sleep to 0.0. Unconditionally calling self.wait(retry_state) raises a TypeError when an attempt fails."
+          },
+          {
+            "t": 44.891,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "[null_state] AsyncRetrying._run_wait crashes with TypeError when wait is None: When AsyncRetrying is initialized with wait=None, AsyncRetrying._run_wait previously handled wait as falsy and defaulted sleep to 0.0. Unconditionally calling self.wait via wrap_to_async_func raises a TypeError when an attempt fails."
+          },
+          {
+            "t": 44.891,
+            "agent": "breaker_agent",
+            "type": "node_completed",
+            "message": "Generated 2 adversarial test(s)"
+          },
+          {
+            "t": 44.937,
+            "agent": "verifier_agent",
+            "type": "node_started",
+            "message": "Booting an ephemeral E2B microVM to execute 2 test(s) against 220001e"
+          },
+          {
+            "t": 51.859,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Sandbox ready with a full repository snapshot (0.1 MB)"
+          },
+          {
+            "t": 52.781,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Setup ok: python -m pip install -q --disable-pip-version-check pytest"
+          },
+          {
+            "t": 53.719,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Network locked for test execution: egress and DNS blocked, privilege escalation disabled (verified by probe)"
+          },
+          {
+            "t": 53.719,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "[1/2] Executing test_kestrel_base_retrying_wait_none.py (null_state) on HEAD"
+          },
+          {
+            "t": 58.953,
+            "agent": "verifier_agent",
+            "type": "finding_verified",
+            "message": "Verified bug (crash, TypeError): BaseRetrying._run_wait crashes with TypeError when wait is None"
+          },
+          {
+            "t": 58.953,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "[2/2] Executing test_kestrel_async_retrying_wait_none.py (null_state) on HEAD"
+          },
+          {
+            "t": 61.859,
+            "agent": "verifier_agent",
+            "type": "finding_verified",
+            "message": "Verified bug (crash, TypeError): AsyncRetrying._run_wait crashes with TypeError when wait is None"
+          },
+          {
+            "t": 62.172,
+            "agent": "verifier_agent",
+            "type": "node_completed",
+            "message": "2 verified bug(s), 0 false positive(s) discarded"
+          },
+          {
+            "t": 62.172,
+            "agent": "patch_agent",
+            "type": "node_started",
+            "message": "Drafting minimal patches for 2 verified bug(s)"
+          },
+          {
+            "t": 62.172,
+            "agent": "patch_agent",
+            "type": "patch_proposed",
+            "message": "Fix BaseRetrying._run_wait crashes with TypeError when wait is None (automated patch generation lands in Phase 3)"
+          },
+          {
+            "t": 62.172,
+            "agent": "patch_agent",
+            "type": "patch_proposed",
+            "message": "Fix AsyncRetrying._run_wait crashes with TypeError when wait is None (automated patch generation lands in Phase 3)"
+          },
+          {
+            "t": 62.172,
+            "agent": "patch_agent",
+            "type": "awaiting_approval",
+            "message": "Patches ready \u2014 awaiting human approval before posting to GitHub"
+          }
+        ]
+      }
+    }
+  ]
+}

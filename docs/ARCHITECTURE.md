@@ -494,6 +494,38 @@ Kestrel's core claim is quantitative, so it is measured continuously against a *
 - Results are pushed to Langfuse as dataset runs, so prompt or model changes are compared run-over-run.
   A precision regression fails CI.
 
+### 7.4 Regression benchmark baseline (Phase 2.5)
+
+**Implemented** in [`benchmarks/`](../benchmarks/README.md). This is the seed for the golden dataset above:
+
+- **Datasets:** the schema lives in `benchmarks/schema.py`, and there are two frozen manifests.
+  - `benchmarks/manifest.json` (`kestrel-local-v1`, the default) holds 20 offline PRs served from local git
+    fixtures: 12 regressions across `null_boundary`, `off_by_one`, `type_coercion`, `exception_handling`, and
+    `state_invariant`, plus 8 clean refactors. `scripts/build_benchmark_fixtures.py` builds them with pinned
+    authors, dates, and an isolated git config, so the SHAs are identical on every machine. A hidden oracle (kept
+    out of the fixture, so the LLM never sees it) checks each label: it passes on BASE and fails on HEAD for
+    regressions, and passes on both for clean PRs.
+  - `benchmarks/manifest_github.json` (`kestrel-regression-v1`) holds 20 real Python PRs: 12 that introduced a
+    regression confirmed by an upstream fix, and 8 clean PRs (mostly those fixes). Each one is pinned by the
+    `base_sha` / `head_sha` from the GitHub API and carries evidence links.
+- **Local ingestion:** for a case with `local_fixture_dir`, the adapter points `github_mcp.get_github_client` at
+  `benchmarks/local_github.py::LocalGitClient` for that run. This is a GitHub-shaped, read-only client that
+  serves PR metadata, patches, file contents, the tree, and a `git archive` tarball from the fixture. The agents'
+  ingestion, the breaker LLM, and the sandbox verifier are unchanged. Only the data source differs, and no
+  request goes to GitHub.
+- **Harness:** `scripts/run_benchmark.py` runs the compiled graph from `build_graph()` on a private
+  checkpointer. It stops at the HITL interrupt or at `END` and never approves or posts anything. Its only hook
+  is a pass-through wrapper on the breaker LLM that records the plan size and token usage. Detection logic is
+  untouched.
+- **Scoring:** REGRESSION means at least one verified finding. CLEAN needs a decisive execution behind it.
+  Anything else, including SHA drift, is INCONCLUSIVE. The report covers precision, recall, F1, FPR,
+  inconclusive rate, symbol localization, median latency, and estimated cost. Results go to
+  `benchmarks/results/<tag>.json` and `<tag>.md`, stamped with the manifest SHA-256 and the Kestrel commit.
+- **Provider errors:** only transient provider errors (503/429) are retried, and verdicts never are. A run that
+  is still rate-limited after its retries saves its progress and stops. `--resume` continues it against the same
+  manifest, so free-tier quotas can't produce a run full of INCONCLUSIVE rows.
+- **Target:** grow the set to 50+ cases (Phase 4), mirror runs into Langfuse datasets, and gate CI on precision.
+
 ## 8. Persistence
 
 | Data | Store | Status |
@@ -502,7 +534,7 @@ Kestrel's core claim is quantitative, so it is measured continuously against a *
 | Diff cache | `pr_diff_cache`, keyed by `(repo_full_name, pr_number, head_sha)` | **Implemented:** two tiers in [`core/cache.py`](../backend/app/core/cache.py): L1 in-process TTL + LRU (always on), L2 Supabase when configured. |
 | Semantic diff cache | `pr_diff_cache.embedding vector(1536)` + HNSW index | **Schema implemented;** embedding generation and similarity lookup are Target. |
 | Run audit log (events, proofs, decisions) | `audit_runs` keyed by `run_id` | **Schema implemented;** writes are Target (Phase 3). |
-| Golden dataset & eval results | Repo fixtures + Langfuse datasets | Target (Phase 4) |
+| Golden dataset & eval results | Repo fixtures + Langfuse datasets | **Implemented (seed):** frozen 20-PR GitHub manifest, 20-PR offline local-fixture manifest, and JSON/Markdown results in `benchmarks/` ([§7.4](#74-regression-benchmark-baseline-phase-25)). **Target (Phase 4):** 50+ PRs, Langfuse dataset runs. |
 
 **Schema:** [`backend/migrations/001_init_kestrel.sql`](../backend/migrations/001_init_kestrel.sql)
 (idempotent) enables `pgvector` and creates `pr_diff_cache` and `audit_runs` with format checks on SHAs,

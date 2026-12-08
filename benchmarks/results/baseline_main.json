@@ -1,0 +1,1848 @@
+{
+  "tag": "baseline_main",
+  "created_at": "2026-12-08T15:03:45.584598Z",
+  "manifest_name": "kestrel-regression-v1",
+  "manifest_version": "1.0.0",
+  "manifest_sha256": "588c30ab4239b37a95219143c9744a69191489b2c79833fd88def0285fa178ba",
+  "kestrel_commit": "d803554745f17909f36746fecefcf780b0fa582f",
+  "model": "gemini-3.6-flash",
+  "pricing": {
+    "llm_input_usd_per_mtok": 0.5,
+    "llm_output_usd_per_mtok": 3.0,
+    "sandbox_usd_per_second": 2.8e-05
+  },
+  "selection": {
+    "case_ids": null,
+    "limit": null
+  },
+  "metrics": {
+    "total": 8,
+    "tp": 4,
+    "fp": 0,
+    "tn": 0,
+    "fn": 0,
+    "inconclusive": 4,
+    "precision": 1.0,
+    "recall": 0.5,
+    "f1": 0.6666666666666666,
+    "false_positive_rate": null,
+    "inconclusive_rate": 0.5,
+    "localization_accuracy": 0.75,
+    "localization_matched": 3,
+    "median_latency_seconds": 72.3905,
+    "total_cost_usd": 0.249659,
+    "mean_cost_usd": 0.031207
+  },
+  "results": [
+    {
+      "case_id": "PR-001",
+      "repo_url": "https://github.com/jd/tenacity",
+      "pr_number": 679,
+      "defect_category": "null_boundary",
+      "target_symbol": "tenacity/__init__.py::BaseRetrying._run_wait",
+      "expected_verdict": "REGRESSION",
+      "actual_verdict": "INCONCLUSIVE",
+      "classification": "INCONCLUSIVE",
+      "inconclusive_reason": "pipeline_error: Gemini request failed (GoogleAPIError): 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}",
+      "hypotheses_generated": 0,
+      "tests_synthesized": 0,
+      "tests_executed": 0,
+      "verified_findings": 0,
+      "findings": [],
+      "matched_target_symbol": null,
+      "latency_seconds": 133.11,
+      "estimated_cost_usd": 0.0,
+      "trace": {
+        "run_id": "bench-pr-001-0c7f0b61",
+        "pr_url": "https://github.com/jd/tenacity/pull/679",
+        "model": "gemini-3.6-flash",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "sandbox_seconds": 0.0,
+        "node_seconds": {
+          "context_agent": 4.0,
+          "breaker_agent": 123.235,
+          "verifier_agent": 0.0,
+          "patch_agent": 0.0
+        },
+        "observed_base_sha": "69b3fee7bd8ba900782da918b339f05b52272419",
+        "observed_head_sha": "220001e35912cf438a14e5d811f560b63caa17bb",
+        "sha_match": true,
+        "discard_reasons": {},
+        "error": "Gemini request failed (GoogleAPIError): 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}",
+        "events": [
+          {
+            "t": 0.359,
+            "agent": "context_agent",
+            "type": "node_started",
+            "message": "Fetching PR #679 metadata and diff from jd/tenacity..."
+          },
+          {
+            "t": 1.422,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "PR #679 \"refactor: drop always-true truthiness checks and enable truthy-bool\" by @jd: devs/jd/chore/mypy-strictness/drop-always-true-truthiness-checks-enable-truthy--cb9981f6 \u2192 main @ 220001e"
+          },
+          {
+            "t": 2.672,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Loaded 3 changed file(s) (+12 / \u221214); fetched content for 3"
+          },
+          {
+            "t": 2.672,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Resolved 3 modified symbol(s) across 2 file(s)"
+          },
+          {
+            "t": 4.359,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Fetched 2 caller/test file(s) for impact context (2 test)"
+          },
+          {
+            "t": 4.359,
+            "agent": "context_agent",
+            "type": "node_completed",
+            "message": "Context ready: 3 file(s), 3 modified symbol(s), 2 related file(s)"
+          },
+          {
+            "t": 6.031,
+            "agent": "breaker_agent",
+            "type": "node_started",
+            "message": "Analyzing the diff for null states, boundary values, type coercion, and broken invariants"
+          },
+          {
+            "t": 6.031,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Prompting gemini-3.6-flash with 2 changed file(s), 3 modified symbol(s), 2 related file(s) (~25,472 tokens)"
+          },
+          {
+            "t": 10.062,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 4s"
+          },
+          {
+            "t": 14.062,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 8s"
+          },
+          {
+            "t": 18.078,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 12s"
+          },
+          {
+            "t": 22.078,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 16s"
+          },
+          {
+            "t": 26.078,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 20s"
+          },
+          {
+            "t": 30.094,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 24s"
+          },
+          {
+            "t": 34.109,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 28s"
+          },
+          {
+            "t": 38.125,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 32s"
+          },
+          {
+            "t": 42.125,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 36s"
+          },
+          {
+            "t": 46.141,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 40s"
+          },
+          {
+            "t": 50.156,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 44s"
+          },
+          {
+            "t": 54.156,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 48s"
+          },
+          {
+            "t": 58.172,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 52s"
+          },
+          {
+            "t": 62.187,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 56s"
+          },
+          {
+            "t": 66.187,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 60s"
+          },
+          {
+            "t": 70.203,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 64s"
+          },
+          {
+            "t": 74.219,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 68s"
+          },
+          {
+            "t": 78.234,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 72s"
+          },
+          {
+            "t": 82.25,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 76s"
+          },
+          {
+            "t": 86.25,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 80s"
+          },
+          {
+            "t": 90.266,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 84s"
+          },
+          {
+            "t": 94.266,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 88s"
+          },
+          {
+            "t": 98.281,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 92s"
+          },
+          {
+            "t": 102.281,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 96s"
+          },
+          {
+            "t": 106.297,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 100s"
+          },
+          {
+            "t": 110.297,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 104s"
+          },
+          {
+            "t": 114.297,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 108s"
+          },
+          {
+            "t": 118.297,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 112s"
+          },
+          {
+            "t": 122.312,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 116s"
+          },
+          {
+            "t": 126.312,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 120s"
+          },
+          {
+            "t": 129.266,
+            "agent": "breaker_agent",
+            "type": "error",
+            "message": "Gemini request failed (GoogleAPIError): 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "PR-002",
+      "repo_url": "https://github.com/jd/tenacity",
+      "pr_number": 677,
+      "defect_category": "type_coercion",
+      "target_symbol": "tenacity/wait.py::wait_base.__radd__",
+      "expected_verdict": "REGRESSION",
+      "actual_verdict": "INCONCLUSIVE",
+      "classification": "INCONCLUSIVE",
+      "inconclusive_reason": "no_decisive_execution: every executed test timed out or was a broken harness",
+      "hypotheses_generated": 1,
+      "tests_synthesized": 1,
+      "tests_executed": 1,
+      "verified_findings": 0,
+      "findings": [],
+      "matched_target_symbol": null,
+      "latency_seconds": 86.328,
+      "estimated_cost_usd": 0.048873,
+      "trace": {
+        "run_id": "bench-pr-002-2b365189",
+        "pr_url": "https://github.com/jd/tenacity/pull/677",
+        "model": "gemini-3.6-flash",
+        "input_tokens": 41521,
+        "output_tokens": 9272,
+        "sandbox_seconds": 10.578,
+        "node_seconds": {
+          "context_agent": 3.828,
+          "breaker_agent": 71.703,
+          "verifier_agent": 10.578,
+          "patch_agent": 0.0
+        },
+        "observed_base_sha": "4299cdf82e9b65bc52a85a53d6b62cf068db0723",
+        "observed_head_sha": "ae08acf20ff5f05bb730560a8913aba0a070fa25",
+        "sha_match": true,
+        "discard_reasons": {
+          "broken test": 1
+        },
+        "error": null,
+        "events": [
+          {
+            "t": 0.031,
+            "agent": "context_agent",
+            "type": "node_started",
+            "message": "Fetching PR #677 metadata and diff from jd/tenacity..."
+          },
+          {
+            "t": 0.875,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "PR #677 \"fix: annotate wait_base.__radd__ as taking the int seed from sum()\" by @jd: devs/jd/chore/mypy-strictness/annotate-wait-base-radd-taking-int-seed-sum--ad1bcef4 \u2192 main @ ae08acf"
+          },
+          {
+            "t": 2.313,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Loaded 4 changed file(s) (+22 / \u221211); fetched content for 4"
+          },
+          {
+            "t": 2.313,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Resolved 3 modified symbol(s) across 2 file(s)"
+          },
+          {
+            "t": 3.859,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Fetched 3 caller/test file(s) for impact context (3 imported module)"
+          },
+          {
+            "t": 3.859,
+            "agent": "context_agent",
+            "type": "node_completed",
+            "message": "Context ready: 4 file(s), 3 modified symbol(s), 3 related file(s)"
+          },
+          {
+            "t": 3.922,
+            "agent": "breaker_agent",
+            "type": "node_started",
+            "message": "Analyzing the diff for null states, boundary values, type coercion, and broken invariants"
+          },
+          {
+            "t": 3.922,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Prompting gemini-3.6-flash with 2 changed file(s), 3 modified symbol(s), 3 related file(s) (~35,336 tokens)"
+          },
+          {
+            "t": 7.906,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 4s"
+          },
+          {
+            "t": 11.922,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 8s"
+          },
+          {
+            "t": 15.922,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 12s"
+          },
+          {
+            "t": 19.938,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 16s"
+          },
+          {
+            "t": 23.953,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 20s"
+          },
+          {
+            "t": 27.953,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 24s"
+          },
+          {
+            "t": 31.969,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 28s"
+          },
+          {
+            "t": 35.969,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 32s"
+          },
+          {
+            "t": 39.969,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 36s"
+          },
+          {
+            "t": 43.984,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 40s"
+          },
+          {
+            "t": 48.0,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 44s"
+          },
+          {
+            "t": 52.0,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 48s"
+          },
+          {
+            "t": 56.016,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 52s"
+          },
+          {
+            "t": 60.016,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 56s"
+          },
+          {
+            "t": 64.031,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 60s"
+          },
+          {
+            "t": 68.031,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 64s"
+          },
+          {
+            "t": 72.047,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 68s"
+          },
+          {
+            "t": 75.625,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Analysis: PR #677 changes `wait_base.__radd__` to return `NotImplemented` for any left operand that is not `0`, operating under the assumption that `wait_base` instances are the only left operands and their `__add__` never defers. However, in Tenacity, wait strategies can also be plain callables (functions or non-`wait_base` objects) as reflected in `WaitBaseT`. Since function objects do not define `__add__ (41,521 in / 9,272 out tokens)"
+          },
+          {
+            "t": 75.625,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "[logic_flaw] wait_base.__radd__ raises TypeError when adding a plain callable wait strategy on the left: When a plain callable wait strategy is used as the left operand in addition with a `wait_base` instance (`custom_wait + wait_fixed(1)`), Python falls back to `wait_base.__radd__`. Prior to PR #677, `__radd__` delegated to `__add__` and retu"
+          },
+          {
+            "t": 75.625,
+            "agent": "breaker_agent",
+            "type": "node_completed",
+            "message": "Generated 1 adversarial test(s)"
+          },
+          {
+            "t": 75.672,
+            "agent": "verifier_agent",
+            "type": "node_started",
+            "message": "Booting an ephemeral E2B microVM to execute 1 test(s) against ae08acf"
+          },
+          {
+            "t": 82.5,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Sandbox ready with a full repository snapshot (0.1 MB)"
+          },
+          {
+            "t": 83.344,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Setup ok: python -m pip install -q --disable-pip-version-check pytest"
+          },
+          {
+            "t": 84.516,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Network locked for test execution: egress and DNS blocked, privilege escalation disabled (verified by probe)"
+          },
+          {
+            "t": 84.516,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "[1/1] Executing test_kestrel_wait_radd.py (logic_flaw) on HEAD"
+          },
+          {
+            "t": 85.734,
+            "agent": "verifier_agent",
+            "type": "finding_discarded",
+            "message": "Discarded (broken test): wait_base.__radd__ raises TypeError when adding a plain callable wait strategy on the left \u2014 TypeError raised in the generated test itself, not in product code"
+          },
+          {
+            "t": 86.25,
+            "agent": "verifier_agent",
+            "type": "node_completed",
+            "message": "0 verified bug(s), 1 false positive(s) discarded"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "PR-003",
+      "repo_url": "https://github.com/Textualize/rich",
+      "pr_number": 1950,
+      "defect_category": "logic_error",
+      "target_symbol": "rich/markup.py::escape",
+      "expected_verdict": "REGRESSION",
+      "actual_verdict": "REGRESSION",
+      "classification": "TP",
+      "inconclusive_reason": null,
+      "hypotheses_generated": 1,
+      "tests_synthesized": 1,
+      "tests_executed": 1,
+      "verified_findings": 1,
+      "findings": [
+        {
+          "title": "render parses inner brackets as markup when rendering output from escape()",
+          "target_file": "rich/markup.py",
+          "target_symbol": "rich.markup.render",
+          "category": "logic_flaw",
+          "failure_kind": "assertion",
+          "exception_type": "AssertionError",
+          "base_result": "passed",
+          "line_start": null,
+          "line_end": null
+        }
+      ],
+      "matched_target_symbol": false,
+      "latency_seconds": 140.672,
+      "estimated_cost_usd": 0.082617,
+      "trace": {
+        "run_id": "bench-pr-003-4c26128b",
+        "pr_url": "https://github.com/Textualize/rich/pull/1950",
+        "model": "gemini-3.6-flash",
+        "input_tokens": 21021,
+        "output_tokens": 23709,
+        "sandbox_seconds": 34.969,
+        "node_seconds": {
+          "context_agent": 3.75,
+          "breaker_agent": 101.75,
+          "verifier_agent": 34.969,
+          "patch_agent": 0.0
+        },
+        "observed_base_sha": "83756d624022d88082cf08ad49613d15b86ced21",
+        "observed_head_sha": "fa927d9e8a679be59ae1d84462be4b02e3800c50",
+        "sha_match": true,
+        "discard_reasons": {},
+        "error": null,
+        "events": [
+          {
+            "t": 0.047,
+            "agent": "context_agent",
+            "type": "node_started",
+            "message": "Fetching PR #1950 metadata and diff from Textualize/rich..."
+          },
+          {
+            "t": 0.781,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "PR #1950 \"Markup escaping fixes\" by @darrenburns: markup-escaping \u2192 master @ fa927d9"
+          },
+          {
+            "t": 2.235,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Loaded 3 changed file(s) (+15 / \u22129); fetched content for 3"
+          },
+          {
+            "t": 2.235,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Resolved 3 modified symbol(s) across 2 file(s)"
+          },
+          {
+            "t": 3.797,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Fetched 3 caller/test file(s) for impact context (3 imported module)"
+          },
+          {
+            "t": 3.797,
+            "agent": "context_agent",
+            "type": "node_completed",
+            "message": "Context ready: 3 file(s), 3 modified symbol(s), 3 related file(s)"
+          },
+          {
+            "t": 3.844,
+            "agent": "breaker_agent",
+            "type": "node_started",
+            "message": "Analyzing the diff for null states, boundary values, type coercion, and broken invariants"
+          },
+          {
+            "t": 3.844,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Prompting gemini-3.6-flash with 2 changed file(s), 3 modified symbol(s), 3 related file(s) (~19,513 tokens)"
+          },
+          {
+            "t": 7.86,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 4s"
+          },
+          {
+            "t": 11.86,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 8s"
+          },
+          {
+            "t": 15.86,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 12s"
+          },
+          {
+            "t": 19.875,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 16s"
+          },
+          {
+            "t": 23.891,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 20s"
+          },
+          {
+            "t": 27.891,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 24s"
+          },
+          {
+            "t": 31.906,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 28s"
+          },
+          {
+            "t": 35.922,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 32s"
+          },
+          {
+            "t": 39.938,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 36s"
+          },
+          {
+            "t": 43.938,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 40s"
+          },
+          {
+            "t": 47.953,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 44s"
+          },
+          {
+            "t": 51.953,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 48s"
+          },
+          {
+            "t": 55.969,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 52s"
+          },
+          {
+            "t": 59.969,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 56s"
+          },
+          {
+            "t": 63.985,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 60s"
+          },
+          {
+            "t": 67.985,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 64s"
+          },
+          {
+            "t": 72.0,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 68s"
+          },
+          {
+            "t": 76.016,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 72s"
+          },
+          {
+            "t": 80.031,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 76s"
+          },
+          {
+            "t": 84.031,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 80s"
+          },
+          {
+            "t": 88.031,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 84s"
+          },
+          {
+            "t": 92.031,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 88s"
+          },
+          {
+            "t": 96.047,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 92s"
+          },
+          {
+            "t": 100.063,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 96s"
+          },
+          {
+            "t": 104.063,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 100s"
+          },
+          {
+            "t": 105.594,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Analysis: The PR updates `RE_TAGS` in `rich/markup.py` to prevent markup tags from containing `[` using `[^[]*?`. It also adds `plain_text.replace('\\[', '[')` in `render` to unescape brackets in plain text. However, `escape()` in `rich/markup.py` was not updated to match `RE_TAGS`, causing strings with nested brackets escaped by `escape()` (like `'[foo[bar]'` -> `'\\[foo[bar]'`) to fail tag matching in `rend (21,021 in / 23,709 out tokens)"
+          },
+          {
+            "t": 105.594,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "[logic_flaw] render parses inner brackets as markup when rendering output from escape(): When `escape()` is called on text containing nested brackets such as `'[foo[bar]'`, it returns `'\\[foo[bar]'`. The modified `RE_TAGS` in `render()` rejects `'\\[foo[bar]'` as a valid escaped tag because `[^[]*?` forbids `[`. `render()` then "
+          },
+          {
+            "t": 105.594,
+            "agent": "breaker_agent",
+            "type": "node_completed",
+            "message": "Generated 1 adversarial test(s)"
+          },
+          {
+            "t": 105.641,
+            "agent": "verifier_agent",
+            "type": "node_started",
+            "message": "Booting an ephemeral E2B microVM to execute 1 test(s) against fa927d9"
+          },
+          {
+            "t": 131.563,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Sandbox ready with a full repository snapshot (15.5 MB)"
+          },
+          {
+            "t": 132.531,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Setup ok: python -m pip install -q --disable-pip-version-check pytest"
+          },
+          {
+            "t": 133.703,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Network locked for test execution: egress and DNS blocked, privilege escalation disabled (verified by probe)"
+          },
+          {
+            "t": 133.703,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "[1/1] Executing test_kestrel_markup_escape.py (logic_flaw) on HEAD"
+          },
+          {
+            "t": 140.219,
+            "agent": "verifier_agent",
+            "type": "finding_verified",
+            "message": "Verified bug (assertion, AssertionError): render parses inner brackets as markup when rendering output from escape()"
+          },
+          {
+            "t": 140.61,
+            "agent": "verifier_agent",
+            "type": "node_completed",
+            "message": "1 verified bug(s), 0 false positive(s) discarded"
+          },
+          {
+            "t": 140.61,
+            "agent": "patch_agent",
+            "type": "node_started",
+            "message": "Drafting minimal patches for 1 verified bug(s)"
+          },
+          {
+            "t": 140.61,
+            "agent": "patch_agent",
+            "type": "patch_proposed",
+            "message": "Fix render parses inner brackets as markup when rendering output from escape() (automated patch generation lands in Phase 3)"
+          },
+          {
+            "t": 140.61,
+            "agent": "patch_agent",
+            "type": "awaiting_approval",
+            "message": "Patches ready \u2014 awaiting human approval before posting to GitHub"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "PR-004",
+      "repo_url": "https://github.com/Textualize/rich",
+      "pr_number": 3401,
+      "defect_category": "state_invariant",
+      "target_symbol": "rich/panel.py::Panel.__rich_console__",
+      "expected_verdict": "REGRESSION",
+      "actual_verdict": "REGRESSION",
+      "classification": "TP",
+      "inconclusive_reason": null,
+      "hypotheses_generated": 1,
+      "tests_synthesized": 1,
+      "tests_executed": 1,
+      "verified_findings": 1,
+      "findings": [
+        {
+          "title": "Panel title and subtitle fail to inherit base panel style",
+          "target_file": "rich/panel.py",
+          "target_symbol": "rich/panel.py :: Panel.__rich_console__",
+          "category": "logic_flaw",
+          "failure_kind": "assertion",
+          "exception_type": "AssertionError",
+          "base_result": "passed",
+          "line_start": null,
+          "line_end": null
+        }
+      ],
+      "matched_target_symbol": true,
+      "latency_seconds": 126.297,
+      "estimated_cost_usd": 0.051352,
+      "trace": {
+        "run_id": "bench-pr-004-c1f8312d",
+        "pr_url": "https://github.com/Textualize/rich/pull/3401",
+        "model": "gemini-3.6-flash",
+        "input_tokens": 20613,
+        "output_tokens": 13357,
+        "sandbox_seconds": 34.797,
+        "node_seconds": {
+          "context_agent": 3.906,
+          "breaker_agent": 87.406,
+          "verifier_agent": 34.797,
+          "patch_agent": 0.0
+        },
+        "observed_base_sha": "26479c17e9f3e32cab9a913713e0405743665552",
+        "observed_head_sha": "193c49247c34a4034775250e9aff187cadba6f8b",
+        "sha_match": true,
+        "discard_reasons": {},
+        "error": null,
+        "events": [
+          {
+            "t": 0.031,
+            "agent": "context_agent",
+            "type": "node_started",
+            "message": "Fetching PR #3401 metadata and diff from Textualize/rich..."
+          },
+          {
+            "t": 0.828,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "PR #3401 \"fix for panel title\" by @willmcgugan: fix-panel-title \u2192 master @ 193c492"
+          },
+          {
+            "t": 2.562,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Loaded 3 changed file(s) (+6 / \u22124); fetched content for 3"
+          },
+          {
+            "t": 2.562,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Resolved 1 modified symbol(s) across 1 file(s)"
+          },
+          {
+            "t": 3.937,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Fetched 5 caller/test file(s) for impact context (4 imported module, 1 test)"
+          },
+          {
+            "t": 3.937,
+            "agent": "context_agent",
+            "type": "node_completed",
+            "message": "Context ready: 3 file(s), 1 modified symbol(s), 5 related file(s)"
+          },
+          {
+            "t": 3.984,
+            "agent": "breaker_agent",
+            "type": "node_started",
+            "message": "Analyzing the diff for null states, boundary values, type coercion, and broken invariants"
+          },
+          {
+            "t": 3.984,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Prompting gemini-3.6-flash with 1 changed file(s), 1 modified symbol(s), 5 related file(s) (~18,180 tokens)"
+          },
+          {
+            "t": 7.984,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 4s"
+          },
+          {
+            "t": 12.0,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 8s"
+          },
+          {
+            "t": 15.984,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 12s"
+          },
+          {
+            "t": 20.0,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 16s"
+          },
+          {
+            "t": 24.015,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 20s"
+          },
+          {
+            "t": 28.015,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 24s"
+          },
+          {
+            "t": 32.015,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 28s"
+          },
+          {
+            "t": 36.031,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 32s"
+          },
+          {
+            "t": 40.047,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 36s"
+          },
+          {
+            "t": 44.062,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 40s"
+          },
+          {
+            "t": 48.062,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 44s"
+          },
+          {
+            "t": 52.062,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 48s"
+          },
+          {
+            "t": 56.078,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 52s"
+          },
+          {
+            "t": 60.093,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 56s"
+          },
+          {
+            "t": 64.093,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 60s"
+          },
+          {
+            "t": 68.109,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 64s"
+          },
+          {
+            "t": 72.109,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 68s"
+          },
+          {
+            "t": 76.109,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 72s"
+          },
+          {
+            "t": 80.125,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 76s"
+          },
+          {
+            "t": 84.14,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 80s"
+          },
+          {
+            "t": 88.14,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 84s"
+          },
+          {
+            "t": 91.39,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Analysis: The PR changes `Panel.__rich_console__` to apply `partial_border_style` instead of `border_style` (`style + partial_border_style`) to the title and subtitle via `stylize_before`. This causes any panel configured with a base `style` (such as a background color `on red` or text formatting) to strip that style from its title and subtitle text segments. As a result, the title and subtitle are rendered (20,613 in / 13,357 out tokens)"
+          },
+          {
+            "t": 91.39,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "[logic_flaw] Panel title and subtitle fail to inherit base panel style: When Panel is rendered with a style (e.g. style='on red'), the title and subtitle text segments should inherit the background color from panel style. Because Panel.__rich_console__ now calls title_text.stylize_before(partial_border_style) i"
+          },
+          {
+            "t": 91.39,
+            "agent": "breaker_agent",
+            "type": "node_completed",
+            "message": "Generated 1 adversarial test(s)"
+          },
+          {
+            "t": 91.437,
+            "agent": "verifier_agent",
+            "type": "node_started",
+            "message": "Booting an ephemeral E2B microVM to execute 1 test(s) against 193c492"
+          },
+          {
+            "t": 116.781,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Sandbox ready with a full repository snapshot (14.4 MB)"
+          },
+          {
+            "t": 117.656,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Setup ok: python -m pip install -q --disable-pip-version-check pytest"
+          },
+          {
+            "t": 118.812,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Network locked for test execution: egress and DNS blocked, privilege escalation disabled (verified by probe)"
+          },
+          {
+            "t": 118.812,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "[1/1] Executing test_kestrel_panel_style.py (logic_flaw) on HEAD"
+          },
+          {
+            "t": 125.843,
+            "agent": "verifier_agent",
+            "type": "finding_verified",
+            "message": "Verified bug (assertion, AssertionError): Panel title and subtitle fail to inherit base panel style"
+          },
+          {
+            "t": 126.234,
+            "agent": "verifier_agent",
+            "type": "node_completed",
+            "message": "1 verified bug(s), 0 false positive(s) discarded"
+          },
+          {
+            "t": 126.234,
+            "agent": "patch_agent",
+            "type": "node_started",
+            "message": "Drafting minimal patches for 1 verified bug(s)"
+          },
+          {
+            "t": 126.234,
+            "agent": "patch_agent",
+            "type": "patch_proposed",
+            "message": "Fix Panel title and subtitle fail to inherit base panel style (automated patch generation lands in Phase 3)"
+          },
+          {
+            "t": 126.234,
+            "agent": "patch_agent",
+            "type": "awaiting_approval",
+            "message": "Patches ready \u2014 awaiting human approval before posting to GitHub"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "PR-005",
+      "repo_url": "https://github.com/pallets/click",
+      "pr_number": 2934,
+      "defect_category": "exception_handling",
+      "target_symbol": "src/click/testing.py::_NamedTextIOWrapper.__next__",
+      "expected_verdict": "REGRESSION",
+      "actual_verdict": "REGRESSION",
+      "classification": "TP",
+      "inconclusive_reason": null,
+      "hypotheses_generated": 1,
+      "tests_synthesized": 1,
+      "tests_executed": 1,
+      "verified_findings": 1,
+      "findings": [
+        {
+          "title": "_NamedTextIOWrapper.__next__ violates iterator protocol by raising EOFError instead of StopIteration",
+          "target_file": "src/click/testing.py",
+          "target_symbol": "src/click/testing.py :: _NamedTextIOWrapper.__next__",
+          "category": "logic_flaw",
+          "failure_kind": "assertion",
+          "exception_type": "AssertionError",
+          "base_result": "passed",
+          "line_start": null,
+          "line_end": null
+        }
+      ],
+      "matched_target_symbol": true,
+      "latency_seconds": 44.843,
+      "estimated_cost_usd": 0.030327,
+      "trace": {
+        "run_id": "bench-pr-005-e696c363",
+        "pr_url": "https://github.com/pallets/click/pull/2934",
+        "model": "gemini-3.6-flash",
+        "input_tokens": 37652,
+        "output_tokens": 3681,
+        "sandbox_seconds": 16.359,
+        "node_seconds": {
+          "context_agent": 3.969,
+          "breaker_agent": 24.344,
+          "verifier_agent": 16.359,
+          "patch_agent": 0.0
+        },
+        "observed_base_sha": "cfa6f4ad3e0078db43f866246b483544afa33ed3",
+        "observed_head_sha": "80efdf6c10c51884416d11b3b575f61157af77fa",
+        "sha_match": true,
+        "discard_reasons": {},
+        "error": null,
+        "events": [
+          {
+            "t": 0.046,
+            "agent": "context_agent",
+            "type": "node_started",
+            "message": "Fetching PR #2934 metadata and diff from pallets/click..."
+          },
+          {
+            "t": 0.89,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "PR #2934 \"Raise an exception on end of input in CliRunner\" by @kieranyyu: handle-extra-prompts \u2192 stable @ 80efdf6"
+          },
+          {
+            "t": 2.64,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Loaded 5 changed file(s) (+27 / \u22126); fetched content for 5"
+          },
+          {
+            "t": 2.64,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Resolved 8 modified symbol(s) across 4 file(s)"
+          },
+          {
+            "t": 4.015,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Fetched 4 caller/test file(s) for impact context (3 imported module, 1 test)"
+          },
+          {
+            "t": 4.015,
+            "agent": "context_agent",
+            "type": "node_completed",
+            "message": "Context ready: 5 file(s), 8 modified symbol(s), 4 related file(s)"
+          },
+          {
+            "t": 4.062,
+            "agent": "breaker_agent",
+            "type": "node_started",
+            "message": "Analyzing the diff for null states, boundary values, type coercion, and broken invariants"
+          },
+          {
+            "t": 4.062,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Prompting gemini-3.6-flash with 4 changed file(s), 8 modified symbol(s), 4 related file(s) (~31,794 tokens)"
+          },
+          {
+            "t": 8.046,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 4s"
+          },
+          {
+            "t": 12.062,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 8s"
+          },
+          {
+            "t": 16.062,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 12s"
+          },
+          {
+            "t": 20.062,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 16s"
+          },
+          {
+            "t": 24.078,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 20s"
+          },
+          {
+            "t": 28.078,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 24s"
+          },
+          {
+            "t": 28.406,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Analysis: The PR modifies `_NamedTextIOWrapper.__next__` in `src/click/testing.py` to catch `StopIteration` from `super().__next__()` and raise `EOFError` instead. However, `_NamedTextIOWrapper` is substituted for `sys.stdin` during CLI runner isolation. In Python, file objects like `sys.stdin` implement the iterator protocol where `__next__` must raise `StopIteration` at EOF to allow standard iteration (su (37,652 in / 3,681 out tokens)"
+          },
+          {
+            "t": 28.406,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "[logic_flaw] _NamedTextIOWrapper.__next__ violates iterator protocol by raising EOFError instead of StopIteration: Iterating over `sys.stdin` line by line using a `for` loop or list comprehension expects `__next__` to raise `StopIteration` at EOF. When `_NamedTextIOWrapper.__next__` raises `EOFError` at EOF, iteration over `sys.stdin` crashes with an un"
+          },
+          {
+            "t": 28.406,
+            "agent": "breaker_agent",
+            "type": "node_completed",
+            "message": "Generated 1 adversarial test(s)"
+          },
+          {
+            "t": 28.437,
+            "agent": "verifier_agent",
+            "type": "node_started",
+            "message": "Booting an ephemeral E2B microVM to execute 1 test(s) against 80efdf6"
+          },
+          {
+            "t": 33.687,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Sandbox ready with a full repository snapshot (0.4 MB)"
+          },
+          {
+            "t": 34.609,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Setup ok: python -m pip install -q --disable-pip-version-check pytest"
+          },
+          {
+            "t": 35.75,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Network locked for test execution: egress and DNS blocked, privilege escalation disabled (verified by probe)"
+          },
+          {
+            "t": 35.75,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "[1/1] Executing test_kestrel_stdin_iteration.py (logic_flaw) on HEAD"
+          },
+          {
+            "t": 44.39,
+            "agent": "verifier_agent",
+            "type": "finding_verified",
+            "message": "Verified bug (assertion, AssertionError): _NamedTextIOWrapper.__next__ violates iterator protocol by raising EOFError instead of StopIteration"
+          },
+          {
+            "t": 44.796,
+            "agent": "verifier_agent",
+            "type": "node_completed",
+            "message": "1 verified bug(s), 0 false positive(s) discarded"
+          },
+          {
+            "t": 44.796,
+            "agent": "patch_agent",
+            "type": "node_started",
+            "message": "Drafting minimal patches for 1 verified bug(s)"
+          },
+          {
+            "t": 44.796,
+            "agent": "patch_agent",
+            "type": "patch_proposed",
+            "message": "Fix _NamedTextIOWrapper.__next__ violates iterator protocol by raising EOFError instead of StopIteration (automated patch generation lands in Phase 3)"
+          },
+          {
+            "t": 44.796,
+            "agent": "patch_agent",
+            "type": "awaiting_approval",
+            "message": "Patches ready \u2014 awaiting human approval before posting to GitHub"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "PR-006",
+      "repo_url": "https://github.com/pallets/click",
+      "pr_number": 1825,
+      "defect_category": "logic_error",
+      "target_symbol": "src/click/types.py::Path.convert",
+      "expected_verdict": "REGRESSION",
+      "actual_verdict": "INCONCLUSIVE",
+      "classification": "INCONCLUSIVE",
+      "inconclusive_reason": "pipeline_error: Gemini request failed (GoogleAPIError): 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}",
+      "hypotheses_generated": 0,
+      "tests_synthesized": 0,
+      "tests_executed": 0,
+      "verified_findings": 0,
+      "findings": [],
+      "matched_target_symbol": null,
+      "latency_seconds": 8.672,
+      "estimated_cost_usd": 0.0,
+      "trace": {
+        "run_id": "bench-pr-006-8b5bef52",
+        "pr_url": "https://github.com/pallets/click/pull/1825",
+        "model": "gemini-3.6-flash",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "sandbox_seconds": 0.0,
+        "node_seconds": {
+          "context_agent": 4.203,
+          "breaker_agent": 4.328,
+          "verifier_agent": 0.0,
+          "patch_agent": 0.0
+        },
+        "observed_base_sha": "ab80d1df893b59f25b4eb18e9351207966cc217e",
+        "observed_head_sha": "df5a6e4801110f0f1c8ed8fe15dbeefd74507987",
+        "sha_match": true,
+        "discard_reasons": {},
+        "error": "Gemini request failed (GoogleAPIError): 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}",
+        "events": [
+          {
+            "t": 0.047,
+            "agent": "context_agent",
+            "type": "node_started",
+            "message": "Fetching PR #1825 metadata and diff from pallets/click..."
+          },
+          {
+            "t": 0.984,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "PR #1825 \"Fix: resolve_path logic is now cross-platform compatible\" by @BALaka-18: resolve-path-1813 \u2192 master @ df5a6e4"
+          },
+          {
+            "t": 2.437,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Loaded 2 changed file(s) (+6 / \u22120); fetched content for 2"
+          },
+          {
+            "t": 2.437,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Resolved 1 modified symbol(s) across 1 file(s)"
+          },
+          {
+            "t": 4.25,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Fetched 5 caller/test file(s) for impact context (4 imported module, 1 test)"
+          },
+          {
+            "t": 4.25,
+            "agent": "context_agent",
+            "type": "node_completed",
+            "message": "Context ready: 2 file(s), 1 modified symbol(s), 5 related file(s)"
+          },
+          {
+            "t": 4.297,
+            "agent": "breaker_agent",
+            "type": "node_started",
+            "message": "Analyzing the diff for null states, boundary values, type coercion, and broken invariants"
+          },
+          {
+            "t": 4.297,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Prompting gemini-3.6-flash with 1 changed file(s), 1 modified symbol(s), 5 related file(s) (~23,120 tokens)"
+          },
+          {
+            "t": 8.312,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 4s"
+          },
+          {
+            "t": 8.625,
+            "agent": "breaker_agent",
+            "type": "error",
+            "message": "Gemini request failed (GoogleAPIError): 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "PR-007",
+      "repo_url": "https://github.com/pallets/click",
+      "pr_number": 2151,
+      "defect_category": "null_boundary",
+      "target_symbol": "src/click/core.py::Command.format_help_text",
+      "expected_verdict": "REGRESSION",
+      "actual_verdict": "INCONCLUSIVE",
+      "classification": "INCONCLUSIVE",
+      "inconclusive_reason": "pipeline_error: Gemini request failed (GoogleAPIError): 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}",
+      "hypotheses_generated": 0,
+      "tests_synthesized": 0,
+      "tests_executed": 0,
+      "verified_findings": 0,
+      "findings": [],
+      "matched_target_symbol": null,
+      "latency_seconds": 12.453,
+      "estimated_cost_usd": 0.0,
+      "trace": {
+        "run_id": "bench-pr-007-c5605998",
+        "pr_url": "https://github.com/pallets/click/pull/2151",
+        "model": "gemini-3.6-flash",
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "sandbox_seconds": 0.0,
+        "node_seconds": {
+          "context_agent": 4.313,
+          "breaker_agent": 8.016,
+          "verifier_agent": 0.0,
+          "patch_agent": 0.0
+        },
+        "observed_base_sha": "4262661a0fffabe3803f1bd876b19244f587dafa",
+        "observed_head_sha": "92b30e47cb013433190f40d75239c98c77aa9d2d",
+        "sha_match": true,
+        "discard_reasons": {},
+        "error": "Gemini request failed (GoogleAPIError): 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}",
+        "events": [
+          {
+            "t": 0.031,
+            "agent": "context_agent",
+            "type": "node_started",
+            "message": "Fetching PR #2151 metadata and diff from pallets/click..."
+          },
+          {
+            "t": 0.984,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "PR #2151 \"Store raw help string for commands\" by @stephenfin: store-untruncated-help \u2192 main @ 92b30e4"
+          },
+          {
+            "t": 2.906,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Loaded 3 changed file(s) (+32 / \u221226); fetched content for 3"
+          },
+          {
+            "t": 2.906,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Resolved 7 modified symbol(s) across 2 file(s)"
+          },
+          {
+            "t": 4.344,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Fetched 5 caller/test file(s) for impact context (5 imported module)"
+          },
+          {
+            "t": 4.344,
+            "agent": "context_agent",
+            "type": "node_completed",
+            "message": "Context ready: 3 file(s), 7 modified symbol(s), 5 related file(s)"
+          },
+          {
+            "t": 4.375,
+            "agent": "breaker_agent",
+            "type": "node_started",
+            "message": "Analyzing the diff for null states, boundary values, type coercion, and broken invariants"
+          },
+          {
+            "t": 4.375,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Prompting gemini-3.6-flash with 2 changed file(s), 7 modified symbol(s), 3 related file(s) (~37,046 tokens)"
+          },
+          {
+            "t": 8.391,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 4s"
+          },
+          {
+            "t": 12.391,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 8s"
+          },
+          {
+            "t": 12.391,
+            "agent": "breaker_agent",
+            "type": "error",
+            "message": "Gemini request failed (GoogleAPIError): 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}}"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "PR-008",
+      "repo_url": "https://github.com/python-attrs/attrs",
+      "pr_number": 1401,
+      "defect_category": "type_coercion",
+      "target_symbol": "src/attr/_make.py::_transform_attrs",
+      "expected_verdict": "REGRESSION",
+      "actual_verdict": "REGRESSION",
+      "classification": "TP",
+      "inconclusive_reason": null,
+      "hypotheses_generated": 1,
+      "tests_synthesized": 1,
+      "tests_executed": 1,
+      "verified_findings": 1,
+      "findings": [
+        {
+          "title": "_transform_attrs consumes generator returned by field_transformer during order check",
+          "target_file": "src/attr/_make.py",
+          "target_symbol": "attr._make._transform_attrs",
+          "category": "logic_flaw",
+          "failure_kind": "assertion",
+          "exception_type": "AssertionError",
+          "base_result": "passed",
+          "line_start": null,
+          "line_end": null
+        }
+      ],
+      "matched_target_symbol": true,
+      "latency_seconds": 58.453,
+      "estimated_cost_usd": 0.03649,
+      "trace": {
+        "run_id": "bench-pr-008-7ead39ee",
+        "pr_url": "https://github.com/python-attrs/attrs/pull/1401",
+        "model": "gemini-3.6-flash",
+        "input_tokens": 33376,
+        "output_tokens": 6461,
+        "sandbox_seconds": 14.953,
+        "node_seconds": {
+          "context_agent": 4.344,
+          "breaker_agent": 38.984,
+          "verifier_agent": 14.953,
+          "patch_agent": 0.0
+        },
+        "observed_base_sha": "75723b7720952ac0a4c7d3e277b6714ba55ded18",
+        "observed_head_sha": "63ab6c3bc98c636c994a1472bfa4bf18b520e001",
+        "sha_match": true,
+        "discard_reasons": {},
+        "error": null,
+        "events": [
+          {
+            "t": 0.047,
+            "agent": "context_agent",
+            "type": "node_started",
+            "message": "Fetching PR #1401 metadata and diff from python-attrs/attrs..."
+          },
+          {
+            "t": 0.953,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "PR #1401 \"Perform attr order checks after field transformer.\" by @jamesmurphy-mc: fix-1147 \u2192 main @ 63ab6c3"
+          },
+          {
+            "t": 2.891,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Loaded 3 changed file(s) (+80 / \u221215); fetched content for 3"
+          },
+          {
+            "t": 2.891,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Resolved 21 modified symbol(s) across 2 file(s)"
+          },
+          {
+            "t": 4.391,
+            "agent": "context_agent",
+            "type": "node_progress",
+            "message": "Fetched 1 caller/test file(s) for impact context (1 test)"
+          },
+          {
+            "t": 4.391,
+            "agent": "context_agent",
+            "type": "node_completed",
+            "message": "Context ready: 3 file(s), 21 modified symbol(s), 1 related file(s)"
+          },
+          {
+            "t": 4.438,
+            "agent": "breaker_agent",
+            "type": "node_started",
+            "message": "Analyzing the diff for null states, boundary values, type coercion, and broken invariants"
+          },
+          {
+            "t": 4.438,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Prompting gemini-3.6-flash with 2 changed file(s), 21 modified symbol(s), 0 related file(s) (~28,833 tokens)"
+          },
+          {
+            "t": 8.453,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 4s"
+          },
+          {
+            "t": 12.453,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 8s"
+          },
+          {
+            "t": 16.469,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 12s"
+          },
+          {
+            "t": 20.485,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 16s"
+          },
+          {
+            "t": 24.5,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 20s"
+          },
+          {
+            "t": 28.5,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 24s"
+          },
+          {
+            "t": 32.516,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 28s"
+          },
+          {
+            "t": 36.531,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 32s"
+          },
+          {
+            "t": 40.531,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "gemini-3.6-flash is reasoning about failure modes\u2026 36s"
+          },
+          {
+            "t": 43.422,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "Analysis: The PR moves the attribute order check (`had_default` loop) to execute immediately after `field_transformer`. However, the order check loop iterates over `attrs` using a generator expression (`for a in (a for a in attrs ...)`). If a `field_transformer` returns a generator, iterator, or iterable view (such as `filter`, `map`, or a generator expression), the order check loop consumes the iterator. C (33,376 in / 6,461 out tokens)"
+          },
+          {
+            "t": 43.422,
+            "agent": "breaker_agent",
+            "type": "node_progress",
+            "message": "[logic_flaw] _transform_attrs consumes generator returned by field_transformer during order check: When a field_transformer returns an iterator or generator (e.g. generator expression or filter object), the order check loop added in this PR consumes the iterator, causing attrs to become empty and discarding all class fields."
+          },
+          {
+            "t": 43.422,
+            "agent": "breaker_agent",
+            "type": "node_completed",
+            "message": "Generated 1 adversarial test(s)"
+          },
+          {
+            "t": 43.453,
+            "agent": "verifier_agent",
+            "type": "node_started",
+            "message": "Booting an ephemeral E2B microVM to execute 1 test(s) against 63ab6c3"
+          },
+          {
+            "t": 49.266,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Sandbox ready with a full repository snapshot (0.8 MB)"
+          },
+          {
+            "t": 50.11,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Setup ok: python -m pip install -q --disable-pip-version-check pytest"
+          },
+          {
+            "t": 51.297,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "Network locked for test execution: egress and DNS blocked, privilege escalation disabled (verified by probe)"
+          },
+          {
+            "t": 51.297,
+            "agent": "verifier_agent",
+            "type": "node_progress",
+            "message": "[1/1] Executing test_kestrel_field_transformer_generator.py (logic_flaw) on HEAD"
+          },
+          {
+            "t": 57.922,
+            "agent": "verifier_agent",
+            "type": "finding_verified",
+            "message": "Verified bug (assertion, AssertionError): _transform_attrs consumes generator returned by field_transformer during order check"
+          },
+          {
+            "t": 58.406,
+            "agent": "verifier_agent",
+            "type": "node_completed",
+            "message": "1 verified bug(s), 0 false positive(s) discarded"
+          },
+          {
+            "t": 58.406,
+            "agent": "patch_agent",
+            "type": "node_started",
+            "message": "Drafting minimal patches for 1 verified bug(s)"
+          },
+          {
+            "t": 58.406,
+            "agent": "patch_agent",
+            "type": "patch_proposed",
+            "message": "Fix _transform_attrs consumes generator returned by field_transformer during order check (automated patch generation lands in Phase 3)"
+          },
+          {
+            "t": 58.406,
+            "agent": "patch_agent",
+            "type": "awaiting_approval",
+            "message": "Patches ready \u2014 awaiting human approval before posting to GitHub"
+          }
+        ]
+      }
+    }
+  ]
+}

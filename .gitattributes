@@ -1,0 +1,3 @@
+# Benchmark manifests are identified by the SHA-256 of their exact bytes (recorded in every result artifact).
+# Never convert their line endings, or the same manifest would hash differently per platform.
+benchmarks/manifest*.json -text

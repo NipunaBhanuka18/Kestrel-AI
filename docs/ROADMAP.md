@@ -13,6 +13,7 @@
 | [0](#phase-0-foundation--scaffolding) | Foundation & scaffolding | ✅ Complete |
 | [1](#phase-1-github-mcp-ingestion--ast-context-engine) | GitHub MCP ingestion & AST context engine | 🚧 In progress (core implemented) |
 | [2](#phase-2-adversarial-breaker--sandbox-execution-loop) | Adversarial breaker & sandbox execution loop | 🚧 In progress (core implemented) |
+| [2.5](#phase-25-regression-benchmark--precision-hardening) | Regression benchmark & precision hardening | 🚧 In progress (W2.5-01 harness done, live baseline pending) |
 | [3](#phase-3-patch-generation--human-in-the-loop) | Patch generation & human-in-the-loop | 🔲 Planned (HITL core done early) |
 | [4](#phase-4-observability-golden-dataset-evals--cloud-deployment) | Observability, golden-dataset evals & deployment | 🔲 Planned |
 
@@ -129,7 +130,44 @@ least one verified finding on a majority of buggy PRs, each with a reproducible 
 
 **Progress:** the full pipeline runs live (real GitHub → Gemini → E2B). On `pallets/click#3921` (a clean
 refactor), Gemini proposed one hypothesis, the sandbox disproved it, and the run correctly reported 0 bugs with
-the patch stage skipped. The 10 + 10 benchmark set is still pending.
+the patch stage skipped. The 10 + 10 benchmark set is now frozen as `kestrel-regression-v1` (12 + 8, see
+Phase 2.5).
+
+---
+
+## Phase 2.5: Regression Benchmark & Precision Hardening
+
+**Goal:** an honest, reproducible measurement of the pipeline on real PRs *before* any detection logic changes,
+so every later change is judged against a fixed baseline. Details: [ARCHITECTURE §7.4](./ARCHITECTURE.md#74-regression-benchmark-baseline-phase-25), [`benchmarks/README.md`](../benchmarks/README.md).
+
+**W2.5-01: Reproducible regression benchmark baseline**
+- [x] Benchmark manifest schema (`benchmarks/schema.py`): case id, repo, PR, `base_sha` / `head_sha`, expected verdict, target symbol, defect category, description, evidence links, optional `local_fixture_dir`
+- [x] Frozen dataset `benchmarks/manifest_github.json` (`kestrel-regression-v1`): 20 real Python PRs (12 regressions confirmed by upstream fixes, 8 clean) across tenacity, rich, click, attrs, jinja, werkzeug, and filelock. Every SHA was checked against the GitHub API
+- [x] Runner `scripts/run_benchmark.py` (`--manifest`, `--output-dir`, `--tag`, `--case-id`, `--limit`, `--dry-run`): runs the unmodified pipeline, detects SHA drift, and writes `<tag>.json` + `<tag>.md`
+- [x] Metrics: precision, recall, F1, FPR, inconclusive rate, symbol localization, median latency, total/mean cost (zero-division safe)
+- [x] Harness unit tests (`backend/tests/test_benchmark_harness.py`): schema, scoring edge cases, mocked-pipeline runs, and the real adapter against offline fakes
+- [x] Offline, reproducible local suite `benchmarks/manifest.json` (`kestrel-local-v1`): 20 local git PR fixtures (12 regressions across null_boundary, off_by_one, type_coercion, exception_handling, state_invariant; 8 clean refactors) built by `scripts/build_benchmark_fixtures.py` with deterministic SHAs. Every label is checked by a hidden oracle on BASE and HEAD
+- [x] Local fixtures run through the unmodified graph via `LocalGitClient` (no GitHub calls), and `--dry-run` checks fixture wiring and target-symbol resolution offline. Unit tests cover SHA reproducibility, label oracles, the local client, and an end-to-end adapter run
+- [x] Transient-error retries (`--retries`, `--retry-backoff`): only provider errors (503/429/UNAVAILABLE) are re-run, verdicts never are, and attempts are recorded in each case's trace
+- [x] Resumable runs (`--resume`): the artifact is flushed after every case. A run that hits the LLM quota (429 after all retries) saves its progress and exits 0, and `--resume` keeps finished rows, re-runs provider-error rows and pending cases, refuses an artifact from a different manifest, and recomputes the metrics
+- [x] Live single-case GitHub trace recorded: `benchmarks/results/trace_github_pr001` (`jd/tenacity#679`, TP, symbol localized, 66.6 s, $0.041, `gemini-3.6-flash`)
+- [ ] Full live `baseline_local` run (20/20 cases of `kestrel-local-v1`) recorded in `benchmarks/results/`
+- [ ] Full live `baseline_main` run (20/20 cases of `kestrel-regression-v1`) recorded in `benchmarks/results/`
+
+**Progress:** the harness, both frozen datasets, and the offline local suite are done and tested. The live
+baselines are **not yet measured**:
+
+- **`baseline_local` (`kestrel-local-v1`): pending.** No live result exists yet. The Gemini API key is on the free
+  tier (20 requests per day per model). On 2026-12-08 `gemini-3.6-flash` and `gemini-3.5-flash` had used up that
+  quota, and `gemini-3.7-flash` / `gemini-3.8-flash` returned 503 (overloaded). The run will be finished
+  incrementally across quota resets with
+  `python scripts/run_benchmark.py --tag baseline_local --resume`.
+- **`baseline_main` (`kestrel-regression-v1`): partial, 8 of 20 cases** (Kestrel `d803554`, `gemini-3.6-flash`).
+  TP = 4, FP = 0, TN = 0, FN = 0, INCONCLUSIVE = 4: three Gemini 503 errors (PR-001, PR-006, PR-007) and one
+  with no decisive execution (PR-002). Over those 8 cases: precision 100% (4/4), recall 50% (4/8), symbol
+  localization 75% (3/4 TP), median latency 72.4 s, total cost $0.25. These numbers cover an incomplete run with
+  no clean cases yet, so they are **not** a baseline. `--manifest benchmarks/manifest_github.json --tag
+  baseline_main --resume` re-runs the three 503 rows and the 12 cases never started.
 
 ---
 

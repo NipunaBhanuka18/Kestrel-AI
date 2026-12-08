@@ -48,3 +48,6 @@ pgdata/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# ---------- Benchmark build output (rebuilt by scripts/build_benchmark_fixtures.py) ----------
+benchmarks/fixtures/

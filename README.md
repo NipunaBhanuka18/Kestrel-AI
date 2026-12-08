@@ -221,6 +221,7 @@ kestrel-ai/
 | **0** | Foundation & scaffolding: monorepo, typed schemas, LangGraph wiring, SSE streaming, light/dark UI | ✅ Complete |
 | **1** | GitHub MCP ingestion & AST context engine, semantic diff cache (pgvector) | 🚧 In progress (core implemented) |
 | **2** | Adversarial breaker & sandbox execution loop, false-positive filtering | 🚧 In progress (core implemented) |
+| **2.5** | Reproducible regression benchmark (20 frozen real PRs + 20 offline local git fixtures) and precision hardening | 🚧 In progress (W2.5-01 harness done, live baseline pending) |
 | **3** | Patch generation, durable HITL, one-click GitHub review posting | 🔲 Planned (HITL core done early) |
 | **4** | Langfuse tracing, 50+ PR golden-dataset evals, cloud deployment | 🔲 Planned |
 

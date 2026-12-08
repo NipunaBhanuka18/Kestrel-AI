@@ -1,0 +1,300 @@
+{
+  "name": "kestrel-regression-v1",
+  "version": "1.0.0",
+  "frozen_at": "2026-12-08",
+  "description": "12 merged pull requests that introduced a regression later confirmed and fixed upstream, and 8 merged pull requests with no known regression (mostly the upstream fixes themselves). Every base_sha/head_sha was read from the GitHub pulls API and confirmed to resolve via the commits API on the frozen_at date. Ground truth cites the issue, fix PR, or fix commit in `evidence`.",
+  "cases": [
+    {
+      "case_id": "PR-001",
+      "repo_url": "https://github.com/jd/tenacity",
+      "pr_number": 679,
+      "base_sha": "69b3fee7bd8ba900782da918b339f05b52272419",
+      "head_sha": "220001e35912cf438a14e5d811f560b63caa17bb",
+      "expected_verdict": "REGRESSION",
+      "target_symbol": "tenacity/__init__.py::BaseRetrying._run_wait",
+      "defect_category": "null_boundary",
+      "description": "Removes the `if self.wait:` guard in _run_wait. Retrying(wait=None), wait=0, or wait=sum([]) now raise TypeError ('NoneType'/'int' object is not callable) on the first retry, outside the attempt's try/except, masking the caller's real exception.",
+      "evidence": [
+        "https://github.com/jd/tenacity/pull/694",
+        "https://github.com/jd/tenacity/commit/389aab8b2688f7a1df41c2dd7797eeb18c8baff9"
+      ]
+    },
+    {
+      "case_id": "PR-002",
+      "repo_url": "https://github.com/jd/tenacity",
+      "pr_number": 677,
+      "base_sha": "4299cdf82e9b65bc52a85a53d6b62cf068db0723",
+      "head_sha": "ae08acf20ff5f05bb730560a8913aba0a070fa25",
+      "expected_verdict": "REGRESSION",
+      "target_symbol": "tenacity/wait.py::wait_base.__radd__",
+      "defect_category": "type_coercion",
+      "description": "Narrows wait_base.__radd__ to only accept the int seed from sum(). `plain_callable + wait_strategy` (a documented WaitBaseT combination) now raises TypeError instead of building a wait_combine.",
+      "evidence": [
+        "https://github.com/jd/tenacity/pull/694",
+        "https://github.com/jd/tenacity/commit/389aab8b2688f7a1df41c2dd7797eeb18c8baff9"
+      ]
+    },
+    {
+      "case_id": "PR-003",
+      "repo_url": "https://github.com/Textualize/rich",
+      "pr_number": 1950,
+      "base_sha": "83756d624022d88082cf08ad49613d15b86ced21",
+      "head_sha": "fa927d9e8a679be59ae1d84462be4b02e3800c50",
+      "expected_verdict": "REGRESSION",
+      "target_symbol": "rich/markup.py::escape",
+      "defect_category": "logic_error",
+      "description": "New escape() regex `(\\\\*)(\\[[a-z#\\/@].*?\\])` matches across nested brackets, so escape('[nil, [nil]]') no longer round-trips: rendering the escaped text prints '[nil, ]' instead of the original string.",
+      "evidence": [
+        "https://github.com/Textualize/rich/issues/2187",
+        "https://github.com/Textualize/rich/pull/2188"
+      ]
+    },
+    {
+      "case_id": "PR-004",
+      "repo_url": "https://github.com/Textualize/rich",
+      "pr_number": 3401,
+      "base_sha": "26479c17e9f3e32cab9a913713e0405743665552",
+      "head_sha": "193c49247c34a4034775250e9aff187cadba6f8b",
+      "expected_verdict": "REGRESSION",
+      "target_symbol": "rich/panel.py::Panel.__rich_console__",
+      "defect_category": "state_invariant",
+      "description": "Title and subtitle are stylized with only the partial border style instead of `style + border_style`, so a Panel's background style is missing behind its title/subtitle segments.",
+      "evidence": [
+        "https://github.com/Textualize/rich/issues/3569",
+        "https://github.com/Textualize/rich/commit/30e5ed61a6064220fe2ff40f4713463488ee6d07"
+      ]
+    },
+    {
+      "case_id": "PR-005",
+      "repo_url": "https://github.com/pallets/click",
+      "pr_number": 2934,
+      "base_sha": "cfa6f4ad3e0078db43f866246b483544afa33ed3",
+      "head_sha": "80efdf6c10c51884416d11b3b575f61157af77fa",
+      "expected_verdict": "REGRESSION",
+      "target_symbol": "src/click/testing.py::_NamedTextIOWrapper.__next__",
+      "defect_category": "exception_handling",
+      "description": "CliRunner's input wrapper now converts StopIteration into EOFError in __next__. Commands that iterate a click.File('-') argument over stdin hit EOFError at end of input and abort (exit 1) under CliRunner.invoke instead of completing.",
+      "evidence": [
+        "https://github.com/pallets/click/issues/2939",
+        "https://github.com/pallets/click/pull/2940"
+      ]
+    },
+    {
+      "case_id": "PR-006",
+      "repo_url": "https://github.com/pallets/click",
+      "pr_number": 1825,
+      "base_sha": "ab80d1df893b59f25b4eb18e9351207966cc217e",
+      "head_sha": "df5a6e4801110f0f1c8ed8fe15dbeefd74507987",
+      "expected_verdict": "REGRESSION",
+      "target_symbol": "src/click/types.py::Path.convert",
+      "defect_category": "logic_error",
+      "description": "With resolve_path=True, a symlink is replaced by os.readlink(rv). For relative symlinks the target is returned relative to the process cwd instead of the link's directory, so Path reports existing files as missing (or resolves to the wrong path).",
+      "evidence": [
+        "https://github.com/pallets/click/issues/1921",
+        "https://github.com/pallets/click/pull/2006"
+      ]
+    },
+    {
+      "case_id": "PR-007",
+      "repo_url": "https://github.com/pallets/click",
+      "pr_number": 2151,
+      "base_sha": "4262661a0fffabe3803f1bd876b19244f587dafa",
+      "head_sha": "92b30e47cb013433190f40d75239c98c77aa9d2d",
+      "expected_verdict": "REGRESSION",
+      "target_symbol": "src/click/core.py::Command.format_help_text",
+      "defect_category": "null_boundary",
+      "description": "Help truncation at the form feed now happens after the emptiness check. A docstring whose help part is empty (e.g. it starts with '\\f') writes an empty paragraph, producing spurious blank lines in --help output.",
+      "evidence": [
+        "https://github.com/pallets/click/issues/2368",
+        "https://github.com/pallets/click/pull/2369"
+      ]
+    },
+    {
+      "case_id": "PR-008",
+      "repo_url": "https://github.com/python-attrs/attrs",
+      "pr_number": 1401,
+      "base_sha": "75723b7720952ac0a4c7d3e277b6714ba55ded18",
+      "head_sha": "63ab6c3bc98c636c994a1472bfa4bf18b520e001",
+      "expected_verdict": "REGRESSION",
+      "target_symbol": "src/attr/_make.py::_transform_attrs",
+      "defect_category": "type_coercion",
+      "description": "Order checks now iterate the field_transformer's return value before it is materialized. A field_transformer that returns a generator (worked in 25.1.0) is exhausted by that check, so the class silently ends up with no attributes (e.g. __init__ takes no fields).",
+      "evidence": [
+        "https://github.com/python-attrs/attrs/pull/1417",
+        "https://github.com/python-attrs/attrs/commit/3b0378d"
+      ]
+    },
+    {
+      "case_id": "PR-009",
+      "repo_url": "https://github.com/pallets/jinja",
+      "pr_number": 858,
+      "base_sha": "381d72ace1941e6fc8675b10e4457040988bb2dc",
+      "head_sha": "37249c08101060bf5a4a230e412575aa741989db",
+      "expected_verdict": "REGRESSION",
+      "target_symbol": "jinja2/lexer.py::Lexer.tokeniter",
+      "defect_category": "logic_error",
+      "description": "Lexer rewrite for slow whitespace handling makes lstrip_blocks strip whitespace before a block tag even when the tag is not at the start of a line (e.g. spaces between a `{{ var }}` and a `{% ... %}` on the same line are removed), changing rendered output.",
+      "evidence": [
+        "https://github.com/pallets/jinja/issues/1138",
+        "https://github.com/pallets/jinja/commit/dbbd082"
+      ]
+    },
+    {
+      "case_id": "PR-010",
+      "repo_url": "https://github.com/pallets/jinja",
+      "pr_number": 1244,
+      "base_sha": "f71f5ebab2e76c5ee6f5f705a2703f3891e762bc",
+      "head_sha": "49d5f9788c32033d624ce443f1830871a0c79675",
+      "expected_verdict": "REGRESSION",
+      "target_symbol": "src/jinja2/environment.py::Environment._load_template",
+      "defect_category": "type_coercion",
+      "description": "Cached-template global merging uses `globals.items() - template.globals.items()`, which requires hashable values. get_template(..., globals={'cfg': <dict or other unhashable>}) on a cached template raises TypeError: unhashable type.",
+      "evidence": [
+        "https://github.com/pallets/jinja/issues/1376",
+        "https://github.com/pallets/jinja/pull/1374"
+      ]
+    },
+    {
+      "case_id": "PR-011",
+      "repo_url": "https://github.com/pallets/werkzeug",
+      "pr_number": 2981,
+      "base_sha": "1eb7ada4dcce1667e0964cb1bc122de3f1ae0279",
+      "head_sha": "e3a50c9ac130658e15bc8e8a4555a58379006cba",
+      "expected_verdict": "REGRESSION",
+      "target_symbol": "src/werkzeug/datastructures/cache_control.py::ResponseCacheControl.private",
+      "defect_category": "type_coercion",
+      "description": "ResponseCacheControl.private becomes a bool-typed property, discarding the directive's optional field-name value: for 'private=\"Set-Cookie\"' the attribute returns a bool rather than the field list.",
+      "evidence": [
+        "https://github.com/pallets/werkzeug/issues/2982",
+        "https://github.com/pallets/werkzeug/pull/2983"
+      ]
+    },
+    {
+      "case_id": "PR-012",
+      "repo_url": "https://github.com/tox-dev/filelock",
+      "pr_number": 345,
+      "base_sha": "81d4cf9e9ea98cefdf9f380b024d627dffb28efb",
+      "head_sha": "560e64600e38bd9eb9368cae0763ee50338d77f4",
+      "expected_verdict": "REGRESSION",
+      "target_symbol": "src/filelock/_api.py::FileLockMeta.__call__",
+      "defect_category": "api_contract",
+      "description": "The metaclass now always passes `lock_file=` by keyword. Subclasses whose __init__ names its first parameter differently (e.g. `def __init__(self, file_path)`) fail with TypeError: unexpected keyword argument 'lock_file'.",
+      "evidence": [
+        "https://github.com/tox-dev/filelock/issues/346",
+        "https://github.com/tox-dev/filelock/pull/347"
+      ]
+    },
+    {
+      "case_id": "PR-013",
+      "repo_url": "https://github.com/jd/tenacity",
+      "pr_number": 694,
+      "base_sha": "a09999688c8d3bb3d4ca1716748009954cc7c4d0",
+      "head_sha": "6e425f390dc7dfa1f3e83e7ab9fc44b4618d2bb7",
+      "expected_verdict": "CLEAN",
+      "target_symbol": "tenacity/__init__.py::BaseRetrying._run_wait",
+      "defect_category": "clean_fix",
+      "description": "Upstream fix for PR-001/PR-002: restores the falsy-wait guard (sync and asyncio) and widens wait_base.__radd__ to combine plain callables. Covered by new upstream tests; no later regression reported.",
+      "evidence": [
+        "https://github.com/jd/tenacity/pull/694"
+      ]
+    },
+    {
+      "case_id": "PR-014",
+      "repo_url": "https://github.com/jd/tenacity",
+      "pr_number": 654,
+      "base_sha": "4213bad9560479e71ce294b52501765068e38f80",
+      "head_sha": "91b1cf8befd87e1e4b12fd5c6041a961d6cbe17a",
+      "expected_verdict": "CLEAN",
+      "target_symbol": "tenacity/wait.py::wait_exponential.__call__",
+      "defect_category": "clean_refactor",
+      "description": "Performance refactor: wait_exponential short-circuits to the max wait once the exponent provably exceeds it, avoiding huge power computations. Results are unchanged; no regression reported.",
+      "evidence": [
+        "https://github.com/jd/tenacity/pull/654"
+      ]
+    },
+    {
+      "case_id": "PR-015",
+      "repo_url": "https://github.com/Textualize/rich",
+      "pr_number": 2188,
+      "base_sha": "e3fdf3304341e8930ad913be6c67b40ef0e64457",
+      "head_sha": "8c337784385d03f8ede4e03d42dac21d21eab2b1",
+      "expected_verdict": "CLEAN",
+      "target_symbol": "rich/markup.py::escape",
+      "defect_category": "clean_fix",
+      "description": "Upstream fix for PR-003: escape() regex no longer spans nested '[' so '[nil, [nil]]' round-trips. No later regression reported.",
+      "evidence": [
+        "https://github.com/Textualize/rich/pull/2188"
+      ]
+    },
+    {
+      "case_id": "PR-016",
+      "repo_url": "https://github.com/pallets/click",
+      "pr_number": 2940,
+      "base_sha": "36deba8a95a2585de1a2aa4475b7f054f52830ac",
+      "head_sha": "e11a1efc3395e998a1521a0dc35672a799e78d30",
+      "expected_verdict": "CLEAN",
+      "target_symbol": "src/click/testing.py::CliRunner.isolation",
+      "defect_category": "clean_fix",
+      "description": "Upstream fix for PR-005: EOFError is raised only from CliRunner's prompt helpers (visible_input / hidden_input) instead of the stream's __next__, so stdin iteration ends normally. No later regression reported.",
+      "evidence": [
+        "https://github.com/pallets/click/pull/2940"
+      ]
+    },
+    {
+      "case_id": "PR-017",
+      "repo_url": "https://github.com/pallets/click",
+      "pr_number": 2369,
+      "base_sha": "a4f5450a2541e2f2f8cacf57f50435eb78422f99",
+      "head_sha": "589ca314ae8d200ff55263a2c49c8ae6341866f3",
+      "expected_verdict": "CLEAN",
+      "target_symbol": "src/click/core.py::Command.format_help_text",
+      "defect_category": "clean_fix",
+      "description": "Upstream fix for PR-007: truncates help at the form feed before the emptiness check so empty help writes nothing. No later regression reported.",
+      "evidence": [
+        "https://github.com/pallets/click/pull/2369"
+      ]
+    },
+    {
+      "case_id": "PR-018",
+      "repo_url": "https://github.com/python-attrs/attrs",
+      "pr_number": 1417,
+      "base_sha": "19943b775d40c018e844f2cb1728442f58112a3b",
+      "head_sha": "017f9a984fab30fdf5774e966d481d4f49d07573",
+      "expected_verdict": "CLEAN",
+      "target_symbol": "src/attr/_make.py::_transform_attrs",
+      "defect_category": "clean_fix",
+      "description": "Upstream fix for PR-008: materializes the field_transformer result with tuple() so generator transformers work again. No later regression reported.",
+      "evidence": [
+        "https://github.com/python-attrs/attrs/pull/1417"
+      ]
+    },
+    {
+      "case_id": "PR-019",
+      "repo_url": "https://github.com/pallets/werkzeug",
+      "pr_number": 2983,
+      "base_sha": "fa387288bd2ffccedc632ccdffb0f3f1c0b25ece",
+      "head_sha": "b0f361ce69038a55f7ca8cfb6262ddc5ffe1eeea",
+      "expected_verdict": "CLEAN",
+      "target_symbol": "src/werkzeug/datastructures/cache_control.py::ResponseCacheControl",
+      "defect_category": "clean_fix",
+      "description": "Upstream fix for PR-011: private/no_cache return True when present without a value and keep string values otherwise; max_stale/min_fresh semantics corrected. Shipped in Werkzeug 3.1; no later regression reported.",
+      "evidence": [
+        "https://github.com/pallets/werkzeug/pull/2983"
+      ]
+    },
+    {
+      "case_id": "PR-020",
+      "repo_url": "https://github.com/tox-dev/filelock",
+      "pr_number": 347,
+      "base_sha": "3a79343711eef57b864670dc2cafd352ed749d9b",
+      "head_sha": "b572f2f3ab027d15f9c88dc4e063683bda9cc46f",
+      "expected_verdict": "CLEAN",
+      "target_symbol": "src/filelock/_api.py::FileLockMeta.__call__",
+      "defect_category": "clean_fix",
+      "description": "Upstream fix for PR-012: the metaclass passes lock_file positionally so subclasses may rename the parameter. No later regression reported.",
+      "evidence": [
+        "https://github.com/tox-dev/filelock/pull/347"
+      ]
+    }
+  ]
+}
