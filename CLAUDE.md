@@ -32,6 +32,8 @@ kestrel-ai/
 │   └── ROADMAP.md            # Phased milestones (keep checkboxes current)
 ├── docker-compose.yml
 ├── .gitignore
+├── benchmarks/               # Frozen regression benchmark manifest, harness, and results (Phase 2.5)
+├── scripts/                  # run_benchmark.py CLI, build_benchmark_fixtures.py (local fixtures)
 ├── backend/
 │   ├── app/
 │   │   ├── api/              # FastAPI routes & SSE streaming endpoints
@@ -90,6 +92,7 @@ Milestone phases (canonical definitions live in `docs/ROADMAP.md`):
 | 0 | Foundation & scaffolding (complete) |
 | 1 | GitHub MCP ingestion & AST context engine (+ pgvector semantic diff cache) (in progress, core implemented) |
 | 2 | Adversarial breaker & sandbox execution loop (+ false-positive filtering) (in progress, core implemented) |
+| 2.5 | Reproducible regression benchmark & precision hardening (`benchmarks/`) (in progress, W2.5-01 harness done, live baseline pending) |
 | 3 | Patch generation & human-in-the-loop (durable checkpoints, GitHub review posting) (planned, HITL core done early) |
 | 4 | Observability, golden-dataset evals (50+ PRs, precision/recall) & cloud deployment (planned) |
 

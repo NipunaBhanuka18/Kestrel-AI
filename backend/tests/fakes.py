@@ -489,6 +489,8 @@ class FakeE2BSandbox:
                 return 2, "tar: cannot open"
             with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
                 for m in tar.getmembers():
+                    if not m.isfile() or "/" not in m.name:  # like --strip-components=1: skip the top dir entry
+                        continue
                     rel = m.name.split("/", 1)[1]
                     f = tar.extractfile(m)
                     if f is not None:
